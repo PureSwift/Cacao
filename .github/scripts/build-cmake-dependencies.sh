@@ -26,21 +26,15 @@ xcc() {
 
 silica=${SILICA_DIR:-$work/Silica}
 if [ ! -d "$silica" ]; then
-  git clone --depth 1 https://github.com/PureSwift/Silica.git "$silica"
+  # The release Package.swift asks for, so a later change to Silica's
+  # helper doesn't reach this build unasked.
+  git -c advice.detachedHead=false clone --depth 1 --branch 3.1.0 https://github.com/PureSwift/Silica.git "$silica"
 fi
 
 flags="-I $out -L $out"
 if [ "$(uname -s)" != Darwin ]; then
-  # Silica's helper expects Cairo's bundled CFreeType module. Later Cairo
-  # revisions use swift-freetype, which the helper does not build yet.
-  cairo_revision=28be67ca057b01a14feca44358dd3b4dd5992229
-  mkdir -p "$work/cairo"
-  if [ ! -d "$work/cairo/Cairo" ]; then
-    git init "$work/cairo/Cairo"
-    git -C "$work/cairo/Cairo" remote add origin https://github.com/PureSwift/Cairo.git
-  fi
-  git -C "$work/cairo/Cairo" fetch --depth 1 origin "$cairo_revision"
-  git -C "$work/cairo/Cairo" checkout --detach "$cairo_revision"
+  # Silica's helper clones the Cairo, FontConfig and swift-freetype
+  # releases it builds, and refuses a checkout of anything else.
   "$silica/.github/scripts/build-cairo-modules.sh" "$out" "$work/cairo"
   flags="$flags $(xcc cairo fontconfig freetype2)"
 fi
