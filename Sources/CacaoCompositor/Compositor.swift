@@ -77,6 +77,11 @@ package protocol CompositorBackend: AnyObject {
     /// where the backend can't.
     func importExternalBuffer(_ buffer: ExternalSurface.Buffer) -> TextureID?
 
+    /// Imports a frame in GPU buffers of its own, such as a video
+    /// decoder's NV12 picture, as a texture that reads as RGB, without
+    /// copying it; `nil` where the backend can't.
+    func importExternalFrame(_ frame: ExternalSurface.PlanarFrame) -> TextureID?
+
     /// Reads back what is drawn so far in a rectangle of the current
     /// target: RGBA pixels, rows top first. `nil` where the backend can't,
     /// or the rectangle is outside the target.
@@ -93,6 +98,10 @@ package protocol CompositorBackend: AnyObject {
 extension CompositorBackend {
 
     package func importExternalBuffer(_ buffer: ExternalSurface.Buffer) -> TextureID? {
+        nil
+    }
+
+    package func importExternalFrame(_ frame: ExternalSurface.PlanarFrame) -> TextureID? {
         nil
     }
 
@@ -221,6 +230,10 @@ package final class Compositor {
 
     /// The textures an external surface's shared buffers were imported as.
     private var externalBuffers: [ExternalSurface: [TextureID?]] = [:]
+
+    /// The texture an external surface's planar frame was imported as, and
+    /// which frame.
+    private var externalFrames: [ExternalSurface: (texture: TextureID, generation: Int)] = [:]
 
     private var presentExternals: Set<ExternalSurface> = []
 
@@ -939,6 +952,33 @@ package final class Compositor {
         let surface = content.surface
         presentExternals.insert(surface)
         let rect = pixelRect(frame)
+        if surface.usesPlanarFrames, let taken = surface.takePlanarFrame() {
+            var entry = externalFrames[surface]
+            if let current = entry, current.generation != taken.generation {
+                // The frame before: the surface has released its buffers.
+                backend.destroyTexture(current.texture)
+                entry = nil
+            }
+            if entry == nil, let texture = backend.importExternalFrame(taken.frame) {
+                entry = (texture, taken.generation)
+            }
+            externalFrames[surface] = entry
+            if let entry {
+                frameStatistics.externalFrames += taken.frames
+                backend.drawExternal(
+                    entry.texture, in: rect, opacity: opacity, isOpaque: taken.frame.isOpaque,
+                    isFlipped: taken.frame.rowOrder == .bottomFirst, smooth: content.isSmooth
+                )
+                frameStatistics.draws += 1
+                return
+            }
+            // The frame can't be imported: the producer publishes pixels
+            // from now on.
+            surface.failPlanarFrames()
+        } else if let stale = externalFrames.removeValue(forKey: surface) {
+            // Pixels, or shared buffers, came after the planar frames.
+            backend.destroyTexture(stale.texture)
+        }
         if surface.usesBuffers {
             // Until the first frame is finished, there's nothing to show.
             guard let taken = surface.takeBuffer(), taken.index < surface.buffers.count else { return }
@@ -1154,6 +1194,10 @@ package final class Compositor {
             for texture in textures.compactMap({ $0 }) { backend.destroyTexture(texture) }
             externalBuffers[surface] = nil
         }
+        for (surface, external) in externalFrames where !presentExternals.contains(surface) {
+            backend.destroyTexture(external.texture)
+            externalFrames[surface] = nil
+        }
     }
 
     private func removeAllTextures() {
@@ -1167,9 +1211,11 @@ package final class Compositor {
         for textures in externalBuffers.values {
             for texture in textures.compactMap({ $0 }) { backend.destroyTexture(texture) }
         }
+        for external in externalFrames.values { backend.destroyTexture(external.texture) }
         for texture in transientTextures { backend.destroyTexture(texture) }
         transientTextures.removeAll()
         externalTextures.removeAll()
+        externalFrames.removeAll()
         externalBuffers.removeAll()
         layers.removeAll()
         images.removeAll()
