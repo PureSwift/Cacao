@@ -426,6 +426,7 @@ final class WindowScene: HostScene {
         case .returnKey: .returnKey
         case .escape: .escape
         case .tab: .tab
+        case .space: .space
         case let .character(character): .character(character)
         }
     }
