@@ -9,7 +9,8 @@ target_compile_options(CacaoDemo PRIVATE
 
 target_link_libraries(CacaoDemo PRIVATE
   Cacao
-  CacaoSDL)
+  CacaoSDL
+  ArgumentParser)
 
 # Previews expand through the CacaoMacros compiler plugin, so they're only
 # built when the plugin is.
