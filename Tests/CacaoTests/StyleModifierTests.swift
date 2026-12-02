@@ -106,6 +106,19 @@ import Testing
         #expect(log.events == ["save", "done"])
     }
 
+    @Test func plainKeyboardShortcutPressesButton() {
+        let log = GestureLog()
+        let graph = layout(VStack {
+            Button("Jump") { log.log("jump") }.keyboardShortcut(.space, modifiers: [])
+            Button("Up") { log.log("up") }.keyboardShortcut("w", modifiers: [])
+        })
+        graph.keyDown(.space)
+        graph.keyDown(.character("w"))
+        graph.keyDown(.character("W"), modifiers: .shift)
+        graph.keyDown(.character("s"))
+        #expect(log.events == ["jump", "up"])
+    }
+
     @Test func keyPressGoesToFocusedView() {
         let log = GestureLog()
         let graph = layout(
