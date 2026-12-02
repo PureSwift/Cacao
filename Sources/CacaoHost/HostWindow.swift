@@ -563,7 +563,7 @@ public final class HostWindow {
             usage: scancode.rawValue,
             keyCode: keycode.rawValue,
             modifiers: Self.modifiers(modifiers),
-            key: Self.key(keycode, modifiers: modifiers)
+            key: Self.key(keycode, modifiers: modifiers, isTyping: isTextInputActive)
         )), time: now)
     }
 
@@ -590,9 +590,11 @@ public final class HostWindow {
         return result
     }
 
-    /// The key for an SDL key code. Characters only count with the control
-    /// or command key held; typing arrives as text input.
-    private static func key(_ key: Keycode, modifiers: KeyModifiers) -> HostKey? {
+    /// The key for an SDL key code. While text input is on, characters only
+    /// count with the control or command key held, as typing arrives as
+    /// text; with no text view focused, every printable key and the space
+    /// bar count, for keyboard shortcuts and key-press handlers.
+    package nonisolated static func key(_ key: Keycode, modifiers: KeyModifiers, isTyping: Bool) -> HostKey? {
         switch key {
         case .left: return .left
         case .right: return .right
@@ -608,11 +610,13 @@ public final class HostWindow {
         case .escape: return .escape
         case .tab: return .tab
         default:
-            guard !modifiers.isDisjoint(with: [.control, .gui]), key.rawValue < 0x80,
-                  let scalar = Unicode.Scalar(key.rawValue) else {
+            guard !isTyping || !modifiers.isDisjoint(with: [.control, .gui]) else {
                 return nil
             }
-            return .character(Character(scalar))
+            guard (0x20 ..< 0x7F).contains(key.rawValue), let scalar = Unicode.Scalar(key.rawValue) else {
+                return nil
+            }
+            return scalar == " " ? .space : .character(Character(scalar))
         }
     }
 
