@@ -230,7 +230,7 @@ internal struct _MenuItemBehavior: ViewModifier {
                 var target = FocusTarget()
                 target.keyDown = { key, _ in
                     switch key {
-                    case .returnKey, .character(" "):
+                    case .returnKey, .space, .character(" "):
                         if isSubmenuItem, let openSubmenu {
                             openSubmenu(true)
                         } else {
