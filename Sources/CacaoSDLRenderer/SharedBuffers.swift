@@ -113,6 +113,75 @@ enum SharedBuffers {
         return Imported(texture: texture, image: image)
     }
 
+    /// A frame in GPU buffers of its own imported: an EGL image of its
+    /// planes, with its matrix and range, bound to the external texture of
+    /// a new SDL texture, which SDL samples as RGB: the driver converts
+    /// luma and chroma as it's read. `nil` if the host or the renderer
+    /// can't, or the frame has more planes than EGL takes.
+    static func importFrame(_ frame: ExternalSurface.PlanarFrame, renderer: SDLRenderer) -> Imported? {
+        guard !frame.planes.isEmpty, frame.planes.count <= planeAttributes.count,
+              frame.planes.allSatisfy({ $0.fileDescriptor >= 0 }), load() else { return nil }
+        let display = getCurrentDisplay()
+        // EGL_WIDTH, EGL_HEIGHT, EGL_LINUX_DRM_FOURCC_EXT.
+        var attributes: [Int32] = [0x3057, frame.width, 0x3056, frame.height, 0x3271, Int32(bitPattern: frame.fourCC)]
+        for (plane, names) in zip(frame.planes, planeAttributes) {
+            attributes += [names.fd, plane.fileDescriptor, names.offset, plane.offset, names.pitch, plane.stride]
+            if frame.modifier != ExternalSurface.Buffer.noModifier {
+                attributes += [
+                    names.modifierLow, Int32(truncatingIfNeeded: frame.modifier),
+                    names.modifierHigh, Int32(truncatingIfNeeded: frame.modifier >> 32),
+                ]
+            }
+        }
+        // EGL_YUV_COLOR_SPACE_HINT_EXT: EGL_ITU_REC601_EXT, EGL_ITU_REC709_EXT
+        // or EGL_ITU_REC2020_EXT.
+        let matrix: Int32 = switch frame.matrix {
+        case .bt601: 0x327F
+        case .bt709: 0x3280
+        case .bt2020: 0x3281
+        }
+        // EGL_SAMPLE_RANGE_HINT_EXT: EGL_YUV_FULL_RANGE_EXT or
+        // EGL_YUV_NARROW_RANGE_EXT.
+        attributes += [0x327B, matrix, 0x327C, frame.isFullRange ? 0x3282 : 0x3283]
+        attributes.append(0x3038) // EGL_NONE
+        // EGL_LINUX_DMA_BUF_EXT, with no context and no client buffer.
+        guard let image = createImage(display, nil, 0x3270, nil, attributes) else { return nil }
+        // An external texture (SDL_PIXELFORMAT_EXTERNAL_OES): what luma and
+        // chroma can be sampled through. SDL gives it no storage of its own.
+        guard let texture = try? SDLTexture(
+            renderer: renderer, format: SDLPixelFormat.Format(rawValue: 0x2053_454F), access: .static,
+            width: Int(frame.width), height: Int(frame.height)
+        ) else {
+            _ = destroyImage(display, image)
+            return nil
+        }
+        let name = texture.properties.number("SDL.texture.opengles2.texture")
+        guard name != 0 else {
+            _ = destroyImage(display, image)
+            return nil
+        }
+        var previous: Int32 = 0
+        getIntegerv(0x8D67, &previous) // GL_TEXTURE_BINDING_EXTERNAL_OES
+        while getError() != 0 { }
+        bindTexture(0x8D65, UInt32(name)) // GL_TEXTURE_EXTERNAL_OES
+        imageTargetTexture(0x8D65, image)
+        let error = getError()
+        bindTexture(0x8D65, UInt32(previous))
+        guard error == 0 else {
+            _ = destroyImage(display, image)
+            return nil
+        }
+        return Imported(texture: texture, image: image)
+    }
+
+    /// EGL's attributes for each plane of a dma-buf image: its file
+    /// descriptor, offset and pitch, and the two halves of its modifier.
+    private static let planeAttributes: [(fd: Int32, offset: Int32, pitch: Int32, modifierLow: Int32, modifierHigh: Int32)] = [
+        (0x3272, 0x3273, 0x3274, 0x3443, 0x3444),
+        (0x3275, 0x3276, 0x3277, 0x3445, 0x3446),
+        (0x3278, 0x3279, 0x327A, 0x3447, 0x3448),
+    ]
+
     /// Destroys the EGL image of an imported buffer.
     static func destroyImage(_ image: UnsafeMutableRawPointer) {
         guard loaded == true else { return }
@@ -120,6 +189,10 @@ enum SharedBuffers {
     }
 
     #else
+
+    static func importFrame(_ frame: ExternalSurface.PlanarFrame, renderer: SDLRenderer) -> Imported? {
+        nil
+    }
 
     static func importBuffer(_ buffer: ExternalSurface.Buffer, renderer: SDLRenderer) -> Imported? {
         nil
