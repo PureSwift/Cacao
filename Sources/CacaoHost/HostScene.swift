@@ -288,6 +288,7 @@ public enum HostKey: Hashable, Sendable {
     case returnKey
     case escape
     case tab
+    case space
     case character(Character)
 }
 
