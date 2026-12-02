@@ -109,6 +109,10 @@ let package = Package(
         .package(
             url: "https://github.com/PureSwift/DBus.git",
             from: "0.3.1"
+        ),
+        .package(
+            url: "https://github.com/apple/swift-argument-parser.git",
+            from: "1.8.0"
         )
     ],
     targets: [
@@ -269,7 +273,8 @@ let package = Package(
             name: "CacaoDemo",
             dependencies: [
                 "Cacao",
-                "CacaoSDL"
+                "CacaoSDL",
+                .product(name: "ArgumentParser", package: "swift-argument-parser")
             ],
             exclude: ["CMakeLists.txt"]
         ),
