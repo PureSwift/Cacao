@@ -5,11 +5,31 @@
 //  Created by Alsey Coleman Miller on 11/13/26.
 //
 
+import ArgumentParser
 import CacaoRender
 import Foundation
 import CacaoSDL
 
+/// The command line, which opens the catalog, or the bar.
 @main
+struct CacaoDemoCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "CacaoDemo",
+        abstract: "A catalog of Cacao's controls, lists, shapes, effects, animations and gestures."
+    )
+
+    @Flag(help: "Open a bar along the top of the screen instead of the catalog (as CACAO_DEMO_LAYER=1 does).")
+    var bar = false
+
+    func run() throws {
+        let showsBar = bar
+        MainActor.assumeIsolated {
+            CacaoDemoApp.showsBar = showsBar || CacaoDemoApp.showsBar
+            CacaoDemoApp.main()
+        }
+    }
+}
+
 struct CacaoDemoApp: App {
 
     init() {
@@ -18,9 +38,10 @@ struct CacaoDemoApp: App {
     }
 
     /// Whether to open a bar along the top of the screen instead of the
-    /// catalog, from `CACAO_DEMO_LAYER`: a window in the top layer, which
-    /// other windows stay below where the compositor has a layer shell.
-    private static let showsBar = ProcessInfo.processInfo.environment["CACAO_DEMO_LAYER"] == "1"
+    /// catalog, from `--bar` or `CACAO_DEMO_LAYER`: a window in the top layer,
+    /// which other windows stay below where the compositor has a layer shell.
+    @MainActor
+    static var showsBar = ProcessInfo.processInfo.environment["CACAO_DEMO_LAYER"] == "1"
 
     var body: some Scene {
         if Self.showsBar {
