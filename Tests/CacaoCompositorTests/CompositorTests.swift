@@ -92,6 +92,10 @@ final class RecordingBackend: CompositorBackend {
         importsBuffers ? makeLayer(width: Int(buffer.width), height: Int(buffer.height)) : nil
     }
 
+    func importExternalFrame(_ frame: ExternalSurface.PlanarFrame) -> TextureID? {
+        importsBuffers ? makeLayer(width: Int(frame.width), height: Int(frame.height)) : nil
+    }
+
     func drawExternal(_ texture: TextureID, in rect: CGRect, opacity: Double, isOpaque: Bool, isFlipped: Bool, smooth: Bool) {
         commands.append(.drawExternal(texture, rect, isOpaque: isOpaque, isFlipped: isFlipped))
     }

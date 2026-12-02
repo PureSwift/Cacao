@@ -102,6 +102,15 @@ package final class SDLBackend: CompositorBackend {
         return id
     }
 
+    package func importExternalFrame(_ frame: ExternalSurface.PlanarFrame) -> TextureID? {
+        guard let imported = SharedBuffers.importFrame(frame, renderer: renderer) else { return nil }
+        let id = add(imported.texture)
+        if let image = imported.image {
+            images[id.rawValue] = image
+        }
+        return id
+    }
+
     package func readPixels(_ rect: CGRect) -> (pixels: Data, width: Int, height: Int, bytesPerRow: Int)? {
         let area = SDLRect(x: Int32(rect.minX), y: Int32(rect.minY), width: Int32(rect.width), height: Int32(rect.height))
         // R, G, B, A bytes, whatever the target's format is.
