@@ -33,6 +33,13 @@ import Darwin
 ///   the newest finished one, so no frame passes through the CPU. A
 ///   compositor that can't import the buffers says so (`buffersInUse` is
 ///   `nil`), and the producer publishes pixels instead.
+/// - **Planar frames** (Linux): each frame comes in GPU buffers of its own,
+///   as a video decoder's pictures do: the planes of an NV12 or P010
+///   picture, as dma-bufs that stay the producer's. The compositor imports
+///   each frame as it's shown, and the surface tells the producer when it's
+///   done with one, so the decoder can draw into it again. A compositor that
+///   can't import them says so (`acceptsPlanarFrames` turns false), and the
+///   producer publishes pixels instead.
 public final class ExternalSurface: @unchecked Sendable {
 
     /// The order of a pixel's bytes: 8 bits each, premultiplied alpha.
@@ -114,6 +121,113 @@ public final class ExternalSurface: @unchecked Sendable {
         }
     }
 
+    /// The matrix a frame's luma and chroma were made from RGB with.
+    public enum YUVMatrix: Hashable, Sendable {
+        /// BT.601, as standard definition video uses.
+        case bt601
+        /// BT.709, as high definition video uses.
+        case bt709
+        /// BT.2020, with non-constant luminance.
+        case bt2020
+    }
+
+    /// A frame in GPU buffers of its own: the planes of one picture, each
+    /// in a dma-buf, as a video decoder exports them.
+    public struct PlanarFrame: Sendable {
+
+        /// One plane's pixels, in a dma-buf; planes may share one.
+        public struct Plane: Hashable, Sendable {
+
+            /// The dma-buf's file descriptor, which stays the producer's,
+            /// open until the frame is released.
+            public var fileDescriptor: Int32
+
+            /// Where the plane starts in the dma-buf, in bytes.
+            public var offset: Int32
+
+            public var stride: Int32
+
+            public init(fileDescriptor: Int32, offset: Int32 = 0, stride: Int32) {
+                self.fileDescriptor = fileDescriptor
+                self.offset = offset
+                self.stride = stride
+            }
+        }
+
+        /// `DRM_FORMAT_NV12`: 8-bit luma, then chroma interleaved at half
+        /// the size.
+        public static let nv12: UInt32 = 0x3231_564E
+
+        /// `DRM_FORMAT_P010`: as NV12, with 10 bits in 16.
+        public static let p010: UInt32 = 0x3031_3050
+
+        public var planes: [Plane]
+
+        public var width: Int32
+
+        public var height: Int32
+
+        /// The DRM format of the planes together, such as `PlanarFrame.nv12`.
+        public var fourCC: UInt32
+
+        /// The DRM format modifier, or `Buffer.noModifier`.
+        public var modifier: UInt64
+
+        /// For luma and chroma: the matrix they convert to RGB with.
+        public var matrix: YUVMatrix
+
+        /// For luma and chroma: whether they use the full range, 0 to 255,
+        /// or video's, 16 to 235.
+        public var isFullRange: Bool
+
+        public var rowOrder: RowOrder
+
+        /// Whether every pixel is opaque, so the frame needs no blending.
+        public var isOpaque: Bool
+
+        /// Called once, from any thread, when the surface is done with the
+        /// frame: it's no longer shown and won't be, so its buffers may be
+        /// drawn into again, or closed.
+        public var release: @Sendable () -> Void
+
+        public init(
+            planes: [Plane],
+            width: Int32,
+            height: Int32,
+            fourCC: UInt32 = PlanarFrame.nv12,
+            modifier: UInt64 = Buffer.noModifier,
+            matrix: YUVMatrix = .bt709,
+            isFullRange: Bool = false,
+            rowOrder: RowOrder = .topFirst,
+            isOpaque: Bool = true,
+            release: @escaping @Sendable () -> Void
+        ) {
+            self.planes = planes
+            self.width = width
+            self.height = height
+            self.fourCC = fourCC
+            self.modifier = modifier
+            self.matrix = matrix
+            self.isFullRange = isFullRange
+            self.rowOrder = rowOrder
+            self.isOpaque = isOpaque
+            self.release = release
+        }
+    }
+
+    /// The newest planar frame, for the compositor.
+    public struct TakenPlanarFrame: Sendable {
+
+        public var frame: PlanarFrame
+
+        /// Counts up with each planar frame published: the same for a frame
+        /// taken again.
+        public var generation: Int
+
+        /// How many planar frames were published since the last one taken.
+        public var frames: Int
+    }
+
     /// The newest finished shared buffer, for the compositor.
     public struct TakenBuffer: Equatable, Sendable {
 
@@ -155,6 +269,15 @@ public final class ExternalSurface: @unchecked Sendable {
     private var published = 0
     private var buffersFailed = false
 
+    // Planar frames.
+    /// The newest published, and the one the compositor took: the same
+    /// once it's taken.
+    private var planarNewest: (frame: PlanarFrame, generation: Int)?
+    private var planarShown: (frame: PlanarFrame, generation: Int)?
+    private var planarGeneration = 0
+    private var planarPublished = 0
+    private var planarFailed = false
+
     private var opaque = false
     private var unshown = false
     private var publishHandler: (@Sendable () -> Void)?
@@ -181,6 +304,8 @@ public final class ExternalSurface: @unchecked Sendable {
         for buffer in buffers where buffer.fileDescriptor >= 0 {
             close(buffer.fileDescriptor)
         }
+        if let planarNewest, planarNewest.generation != planarShown?.generation { planarNewest.frame.release() }
+        planarShown?.frame.release()
     }
 
     private func locked<Result>(_ body: () -> Result) -> Result {
@@ -211,7 +336,12 @@ public final class ExternalSurface: @unchecked Sendable {
         let bytesPerRow = bytesPerRow ?? width * 4
         let count = min(pixels.count, bytesPerRow * height)
         let data = Data(bytes: pixels.baseAddress!, count: count)
+        var passedOver: PlanarFrame?
         let handler: (@Sendable () -> Void)? = locked {
+            // Pixels come after any planar frame: one not taken yet won't
+            // be shown, and the one shown goes when these are taken.
+            if let newest = planarNewest, newest.generation != planarShown?.generation { passedOver = newest.frame }
+            planarNewest = nil
             generation &+= 1
             frame = Frame(
                 pixels: data,
@@ -227,7 +357,43 @@ public final class ExternalSurface: @unchecked Sendable {
             unshown = true
             return publishHandler
         }
+        passedOver?.release()
         handler?()
+    }
+
+    /// Publishes a frame in GPU buffers of its own, which aren't copied:
+    /// they stay the producer's, and must stay as they are until the
+    /// frame's `release` is called, once, when the surface is done with it.
+    ///
+    /// Returns false, having released the frame, once the compositor
+    /// couldn't import one: the producer publishes pixels from then on.
+    @discardableResult
+    public func publish(frame: PlanarFrame) -> Bool {
+        var passedOver: PlanarFrame?
+        let handler: (@Sendable () -> Void)?? = locked {
+            guard !planarFailed else { return nil }
+            // A frame the compositor never took is passed over for this.
+            if let newest = planarNewest, newest.generation != planarShown?.generation { passedOver = newest.frame }
+            planarGeneration &+= 1
+            planarNewest = (frame, planarGeneration)
+            planarPublished += 1
+            opaque = frame.isOpaque
+            unshown = true
+            return .some(publishHandler)
+        }
+        passedOver?.release()
+        guard let handler else {
+            frame.release()
+            return false
+        }
+        handler?()
+        return true
+    }
+
+    /// Whether the compositor may still show planar frames; false once it
+    /// couldn't import one, after which the producer publishes pixels.
+    public var acceptsPlanarFrames: Bool {
+        locked { !planarFailed }
     }
 
     /// Publishes a frame drawn into the shared buffer at `index`, finished
@@ -282,6 +448,9 @@ public final class ExternalSurface: @unchecked Sendable {
     /// The size of the newest frame, in pixels.
     public var pixelSize: CGSize {
         locked {
+            if let planar = planarNewest?.frame {
+                return CGSize(width: CGFloat(planar.width), height: CGFloat(planar.height))
+            }
             if !buffersFailed, let buffer = buffers.first {
                 return CGSize(width: CGFloat(buffer.width), height: CGFloat(buffer.height))
             }
@@ -295,12 +464,58 @@ public final class ExternalSurface: @unchecked Sendable {
         locked { !buffers.isEmpty && !buffersFailed }
     }
 
+    /// Whether the newest frame is a planar one the compositor can still
+    /// try to import.
+    public var usesPlanarFrames: Bool {
+        locked { !planarFailed && planarNewest != nil }
+    }
+
     /// The newest frame of pixels, now the one shown; `nil` before any.
     public func takeFrame() -> Frame? {
-        locked {
+        // A planar frame shown before these pixels is done with.
+        var done: PlanarFrame?
+        let taken: Frame? = locked {
             unshown = false
+            if planarNewest == nil {
+                done = planarShown?.frame
+                planarShown = nil
+            }
             return frame
         }
+        done?.release()
+        return taken
+    }
+
+    /// The newest planar frame, now the one shown, which stays the
+    /// surface's until a newer frame is taken; the frame shown before it is
+    /// released. `nil` when the newest frame isn't a planar one.
+    public func takePlanarFrame() -> TakenPlanarFrame? {
+        var done: PlanarFrame?
+        let taken: TakenPlanarFrame? = locked {
+            guard !planarFailed, let newest = planarNewest else { return nil }
+            if let shown = planarShown, shown.generation != newest.generation { done = shown.frame }
+            planarShown = newest
+            let frames = planarPublished
+            planarPublished = 0
+            unshown = false
+            return TakenPlanarFrame(frame: newest.frame, generation: newest.generation, frames: frames)
+        }
+        done?.release()
+        return taken
+    }
+
+    /// The compositor's: planar frames can't be imported, so the producer
+    /// must publish pixels. The frames held are released.
+    public func failPlanarFrames() {
+        var done: [PlanarFrame] = []
+        locked {
+            planarFailed = true
+            if let newest = planarNewest, newest.generation != planarShown?.generation { done.append(newest.frame) }
+            if let shown = planarShown { done.append(shown.frame) }
+            planarNewest = nil
+            planarShown = nil
+        }
+        for frame in done { frame.release() }
     }
 
     /// The newest finished shared buffer, now the one on screen. Waits a
