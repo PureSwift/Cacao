@@ -29,8 +29,8 @@ package enum KeyCode: Hashable, Sendable {
     case escape
     case tab
     case space
-    /// A key that types a character, delivered with modifiers held; plain
-    /// typing arrives as text input instead.
+    /// A key that types a character. While a text view has focus, it comes
+    /// only with modifiers held, as plain typing arrives as text input.
     case character(Character)
 }
 
