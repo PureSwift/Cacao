@@ -212,6 +212,118 @@ import Testing
         #expect(updates(backend) == 1)
         #expect(externalDraws(backend).count == 1)
     }
+
+    // MARK: Planar frames
+
+    /// A frame as a decoder exports an NV12 picture, with descriptors that
+    /// are never opened: the recording backend imports nothing real.
+    private func planar(_ released: Woken, isOpaque: Bool = true) -> ExternalSurface.PlanarFrame {
+        ExternalSurface.PlanarFrame(
+            planes: [.init(fileDescriptor: -1, stride: 64), .init(fileDescriptor: -1, offset: 64 * 32, stride: 64)],
+            width: 64, height: 32, matrix: .bt601, isOpaque: isOpaque, release: { released.count() }
+        )
+    }
+
+    @Test func aPlanarFrameIsImportedOnceAndDrawn() {
+        let surface = ExternalSurface()
+        let first = Woken(), second = Woken()
+        #expect(surface.publish(frame: planar(first)))
+        #expect(surface.usesPlanarFrames)
+        #expect(surface.pixelSize == CGSize(width: 64, height: 32))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        let imported = backend.liveTextures
+        #expect(imported.count == 1)
+        guard case let .drawExternal(_, _, isOpaque, isFlipped)? = externalDraws(backend).first else {
+            Issue.record("the frame wasn't drawn")
+            return
+        }
+        #expect(isOpaque)
+        #expect(!isFlipped)
+        #expect(updates(backend) == 0)
+        #expect(!surface.hasNewFrame)
+        // Drawn again, it's the same texture, and still the surface's.
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(backend.liveTextures == imported)
+        #expect(first.value == 0)
+        // The next frame takes its place: one texture, and the first frame
+        // is the producer's again.
+        #expect(surface.publish(frame: planar(second)))
+        #expect(surface.hasNewFrame)
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(backend.liveTextures.count == 1)
+        #expect(backend.liveTextures != imported)
+        #expect(first.value == 1)
+        #expect(second.value == 0)
+    }
+
+    @Test func eachPlanarFrameIsReleasedOnce() {
+        let released = [Woken(), Woken(), Woken()]
+        do {
+            let surface = ExternalSurface()
+            surface.publish(frame: planar(released[0]))
+            // Never taken: passed over for the next.
+            surface.publish(frame: planar(released[1]))
+            #expect(released.map(\.value) == [1, 0, 0])
+            let taken = surface.takePlanarFrame()
+            #expect(taken?.generation == 2)
+            #expect(taken?.frames == 2)
+            // Taken again, it's the same frame.
+            #expect(surface.takePlanarFrame()?.generation == 2)
+            surface.publish(frame: planar(released[2]))
+            // Still shown, until the compositor takes the newer one.
+            #expect(released.map(\.value) == [1, 0, 0])
+            #expect(surface.takePlanarFrame()?.generation == 3)
+            #expect(released.map(\.value) == [1, 1, 0])
+        }
+        // The surface gone, so is the frame it showed.
+        #expect(released.map(\.value) == [1, 1, 1])
+    }
+
+    @Test func planarFramesThatCannotBeImportedFallBackToPixels() {
+        let surface = ExternalSurface()
+        let first = Woken(), second = Woken()
+        surface.publish(frame: planar(first))
+        let (graph, compositor, backend) = make(surface)
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(externalDraws(backend).isEmpty)
+        #expect(backend.liveTextures.isEmpty)
+        // The producer learns of it, has its frames back, and publishes
+        // pixels.
+        #expect(first.value == 1)
+        #expect(!surface.acceptsPlanarFrames)
+        #expect(!surface.publish(frame: planar(second)))
+        #expect(second.value == 1)
+        publish(surface)
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(updates(backend) == 1)
+        #expect(externalDraws(backend).count == 1)
+    }
+
+    @Test func pixelsTakeAPlanarFramesPlace() {
+        let surface = ExternalSurface()
+        let shown = Woken(), passedOver = Woken()
+        surface.publish(frame: planar(shown))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        let imported = backend.liveTextures
+        // A frame never shown goes as the pixels are published; the one on
+        // screen, when the pixels are.
+        surface.publish(frame: planar(passedOver))
+        publish(surface, width: 4, height: 2)
+        #expect(passedOver.value == 1)
+        #expect(shown.value == 0)
+        #expect(!surface.usesPlanarFrames)
+        #expect(surface.pixelSize == CGSize(width: 4, height: 2))
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(shown.value == 1)
+        #expect(updates(backend) == 1)
+        #expect(backend.liveTextures.isDisjoint(with: imported))
+        // And planar frames may follow the pixels.
+        #expect(surface.acceptsPlanarFrames)
+    }
 }
 
 /// Counts calls from any thread.
