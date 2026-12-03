@@ -12,3 +12,12 @@
 
 @_exported import Foundation
 @_exported import Cacao
+
+/// Something that can be cancelled, as Combine's: subscriptions and the
+/// cancellables that hold them. Declared here, where Apple's Combine declares
+/// it, so `import protocol Combine.Cancellable` finds it on Linux too.
+public protocol Cancellable {
+    func cancel()
+}
+
+extension AnyCancellable: Cancellable {}
