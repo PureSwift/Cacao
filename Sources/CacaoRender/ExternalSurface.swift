@@ -36,8 +36,9 @@ import Darwin
 /// - **Planar frames** (Linux): each frame comes in GPU buffers of its own,
 ///   as a video decoder's pictures do: the planes of an NV12 or P010
 ///   picture, as dma-bufs that stay the producer's. The compositor imports
-///   each frame as it's shown, and the surface tells the producer when it's
-///   done with one, so the decoder can draw into it again. A compositor that
+///   each frame as it's shown, or its buffers once if the producer says
+///   which they are, and the surface tells the producer when it's done
+///   with one, so the decoder can draw into it again. A compositor that
 ///   can't import them says so (`acceptsPlanarFrames` turns false), and the
 ///   producer publishes pixels instead.
 public final class ExternalSurface: @unchecked Sendable {
@@ -185,6 +186,15 @@ public final class ExternalSurface: @unchecked Sendable {
         /// Whether every pixel is opaque, so the frame needs no blending.
         public var isOpaque: Bool
 
+        /// Which of the producer's buffers the frame is in, if they're
+        /// drawn into again and again, as a decoder's pool of surfaces is:
+        /// frames with the same identifier are the same buffers, with the
+        /// same layout, whatever their file descriptors. The compositor
+        /// then imports the buffers once, not with every frame. The
+        /// producer never gives other buffers an identifier it has used.
+        /// `nil` for buffers that can't be told apart.
+        public var identifier: UInt64?
+
         /// Called once, from any thread, when the surface is done with the
         /// frame: it's no longer shown and won't be, so its buffers may be
         /// drawn into again, or closed.
@@ -200,6 +210,7 @@ public final class ExternalSurface: @unchecked Sendable {
             isFullRange: Bool = false,
             rowOrder: RowOrder = .topFirst,
             isOpaque: Bool = true,
+            identifier: UInt64? = nil,
             release: @escaping @Sendable () -> Void
         ) {
             self.planes = planes
@@ -211,6 +222,7 @@ public final class ExternalSurface: @unchecked Sendable {
             self.isFullRange = isFullRange
             self.rowOrder = rowOrder
             self.isOpaque = isOpaque
+            self.identifier = identifier
             self.release = release
         }
     }
