@@ -62,6 +62,13 @@ public final class HostRenderer {
         compositor.externalSurfaces
     }
 
+    /// How many times an external surface's planar frame has been imported
+    /// from its buffers: fewer than the frames shown, where the producer
+    /// says which buffers a frame is in and they come again.
+    public var externalImports: Int {
+        compositor.total.externalImports
+    }
+
     /// The textures made and draws issued for the last frame.
     public var statistics: String {
         let frame = compositor.lastFrame
