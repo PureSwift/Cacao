@@ -149,6 +149,10 @@ package final class Compositor {
         /// External surfaces' frames shown for the first time.
         package var externalFrames = 0
 
+        /// External surfaces' planar frames imported: fewer than shown,
+        /// when their buffers come again.
+        package var externalImports = 0
+
         /// Backdrops read back from the frame and blurred.
         package var backdrops = 0
     }
@@ -231,9 +235,47 @@ package final class Compositor {
     /// The textures an external surface's shared buffers were imported as.
     private var externalBuffers: [ExternalSurface: [TextureID?]] = [:]
 
-    /// The texture an external surface's planar frame was imported as, and
-    /// which frame.
-    private var externalFrames: [ExternalSurface: (texture: TextureID, generation: Int)] = [:]
+    /// What a planar frame was imported from, apart from its pixels.
+    private struct PlanarLayout: Equatable {
+        var width: Int32
+        var height: Int32
+        var fourCC: UInt32
+        var modifier: UInt64
+        var matrix: ExternalSurface.YUVMatrix
+        var isFullRange: Bool
+        var offsets: [Int32]
+        var strides: [Int32]
+
+        init(_ frame: ExternalSurface.PlanarFrame) {
+            width = frame.width
+            height = frame.height
+            fourCC = frame.fourCC
+            modifier = frame.modifier
+            matrix = frame.matrix
+            isFullRange = frame.isFullRange
+            offsets = frame.planes.map(\.offset)
+            strides = frame.planes.map(\.stride)
+        }
+    }
+
+    /// A planar frame's buffers, imported.
+    private struct ImportedFrame {
+        var texture: TextureID
+        var layout: PlanarLayout
+        /// The last frame shown from it.
+        var generation: Int
+    }
+
+    /// How many frames an external surface's buffers stay imported for
+    /// without one of them being in those buffers: more than a decoder's
+    /// pool has surfaces, so buffers in use stay, and those of a decoder
+    /// that's gone don't.
+    package static let planarImportLifetime = 64
+
+    /// The textures an external surface's planar frames were imported as,
+    /// by their buffers' identifier: `nil` for the one frame, the newest,
+    /// whose buffers have none.
+    private var externalFrames: [ExternalSurface: [UInt64?: ImportedFrame]] = [:]
 
     private var presentExternals: Set<ExternalSurface> = []
 
@@ -321,6 +363,8 @@ package final class Compositor {
         total.uploads += frameStatistics.uploads
         total.draws += frameStatistics.draws
         total.layers += frameStatistics.layers
+        total.externalFrames += frameStatistics.externalFrames
+        total.externalImports += frameStatistics.externalImports
         total.textures = frameStatistics.textures
     }
 
@@ -953,20 +997,35 @@ package final class Compositor {
         presentExternals.insert(surface)
         let rect = pixelRect(frame)
         if surface.usesPlanarFrames, let taken = surface.takePlanarFrame() {
-            var entry = externalFrames[surface]
-            if let current = entry, current.generation != taken.generation {
-                // The frame before: the surface has released its buffers.
-                backend.destroyTexture(current.texture)
-                entry = nil
+            var imports = externalFrames[surface] ?? [:]
+            let key = taken.frame.identifier
+            let layout = PlanarLayout(taken.frame)
+            if let found = imports[key],
+               key == nil ? found.generation != taken.generation : found.layout != layout {
+                // Without an identifier, the frame before, whose buffers
+                // the surface has released; with one, buffers that aren't
+                // what they were.
+                backend.destroyTexture(found.texture)
+                imports[key] = nil
             }
-            if entry == nil, let texture = backend.importExternalFrame(taken.frame) {
-                entry = (texture, taken.generation)
+            if imports[key] == nil, let texture = backend.importExternalFrame(taken.frame) {
+                imports[key] = ImportedFrame(texture: texture, layout: layout, generation: taken.generation)
+                frameStatistics.externalImports += 1
             }
-            externalFrames[surface] = entry
-            if let entry {
+            imports[key]?.generation = taken.generation
+            // Buffers no frame has come in for a while: their decoder is
+            // gone, or draws into others now.
+            for (other, imported) in imports where other != key {
+                if other == nil || taken.generation - imported.generation > Self.planarImportLifetime {
+                    backend.destroyTexture(imported.texture)
+                    imports[other] = nil
+                }
+            }
+            externalFrames[surface] = imports.isEmpty ? nil : imports
+            if let imported = imports[key] {
                 frameStatistics.externalFrames += taken.frames
                 backend.drawExternal(
-                    entry.texture, in: rect, opacity: opacity, isOpaque: taken.frame.isOpaque,
+                    imported.texture, in: rect, opacity: opacity, isOpaque: taken.frame.isOpaque,
                     isFlipped: taken.frame.rowOrder == .bottomFirst, smooth: content.isSmooth
                 )
                 frameStatistics.draws += 1
@@ -977,7 +1036,7 @@ package final class Compositor {
             surface.failPlanarFrames()
         } else if let stale = externalFrames.removeValue(forKey: surface) {
             // Pixels, or shared buffers, came after the planar frames.
-            backend.destroyTexture(stale.texture)
+            for imported in stale.values { backend.destroyTexture(imported.texture) }
         }
         if surface.usesBuffers {
             // Until the first frame is finished, there's nothing to show.
@@ -1194,8 +1253,8 @@ package final class Compositor {
             for texture in textures.compactMap({ $0 }) { backend.destroyTexture(texture) }
             externalBuffers[surface] = nil
         }
-        for (surface, external) in externalFrames where !presentExternals.contains(surface) {
-            backend.destroyTexture(external.texture)
+        for (surface, imports) in externalFrames where !presentExternals.contains(surface) {
+            for imported in imports.values { backend.destroyTexture(imported.texture) }
             externalFrames[surface] = nil
         }
     }
@@ -1211,7 +1270,9 @@ package final class Compositor {
         for textures in externalBuffers.values {
             for texture in textures.compactMap({ $0 }) { backend.destroyTexture(texture) }
         }
-        for external in externalFrames.values { backend.destroyTexture(external.texture) }
+        for imports in externalFrames.values {
+            for imported in imports.values { backend.destroyTexture(imported.texture) }
+        }
         for texture in transientTextures { backend.destroyTexture(texture) }
         transientTextures.removeAll()
         externalTextures.removeAll()

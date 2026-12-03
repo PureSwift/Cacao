@@ -217,10 +217,13 @@ import Testing
 
     /// A frame as a decoder exports an NV12 picture, with descriptors that
     /// are never opened: the recording backend imports nothing real.
-    private func planar(_ released: Woken, isOpaque: Bool = true) -> ExternalSurface.PlanarFrame {
+    private func planar(
+        _ released: Woken, isOpaque: Bool = true, identifier: UInt64? = nil, stride: Int32 = 64
+    ) -> ExternalSurface.PlanarFrame {
         ExternalSurface.PlanarFrame(
-            planes: [.init(fileDescriptor: -1, stride: 64), .init(fileDescriptor: -1, offset: 64 * 32, stride: 64)],
-            width: 64, height: 32, matrix: .bt601, isOpaque: isOpaque, release: { released.count() }
+            planes: [.init(fileDescriptor: -1, stride: stride), .init(fileDescriptor: -1, offset: stride * 32, stride: stride)],
+            width: 64, height: 32, matrix: .bt601, isOpaque: isOpaque, identifier: identifier,
+            release: { released.count() }
         )
     }
 
@@ -323,6 +326,96 @@ import Testing
         #expect(backend.liveTextures.isDisjoint(with: imported))
         // And planar frames may follow the pixels.
         #expect(surface.acceptsPlanarFrames)
+    }
+
+    /// Shows a frame in the buffers with an identifier, and says which
+    /// texture it was drawn from.
+    private func show(
+        _ identifier: UInt64?, stride: Int32 = 64,
+        on surface: ExternalSurface, _ graph: ViewGraph, _ compositor: Compositor, _ backend: RecordingBackend
+    ) -> TextureID? {
+        surface.publish(frame: planar(Woken(), identifier: identifier, stride: stride))
+        backend.commands.removeAll()
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        guard case let .drawExternal(texture, _, _, _)? = externalDraws(backend).first else { return nil }
+        return texture
+    }
+
+    @Test func buffersThatComeAgainAreImportedOnce() throws {
+        let surface = ExternalSurface()
+        let released = Woken()
+        surface.publish(frame: planar(released, identifier: 7))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        let first = try #require(backend.liveTextures.first)
+        #expect(backend.liveTextures.count == 1)
+        // Other buffers are imported beside them, and the first frame is
+        // the producer's again, though its buffers stay imported.
+        let second = try #require(show(8, on: surface, graph, compositor, backend))
+        #expect(second != first)
+        #expect(backend.liveTextures == [first, second])
+        #expect(released.value == 1)
+        // A new frame in the first buffers is drawn from what was imported.
+        for _ in 0 ..< 3 {
+            #expect(show(7, on: surface, graph, compositor, backend) == first)
+            #expect(show(8, on: surface, graph, compositor, backend) == second)
+        }
+        #expect(backend.liveTextures == [first, second])
+    }
+
+    @Test func buffersWithAnotherLayoutAreImportedAgain() throws {
+        let surface = ExternalSurface()
+        surface.publish(frame: planar(Woken(), identifier: 7))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        let first = try #require(backend.liveTextures.first)
+        let second = try #require(show(7, stride: 128, on: surface, graph, compositor, backend))
+        #expect(second != first)
+        #expect(backend.liveTextures == [second])
+    }
+
+    @Test func buffersNoFrameComesInAreForgotten() throws {
+        let surface = ExternalSurface()
+        surface.publish(frame: planar(Woken(), identifier: 1))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        let old = try #require(backend.liveTextures.first)
+        // A decoder's pool, used in turn, stays imported.
+        for frame in 0 ..< Compositor.planarImportLifetime {
+            _ = show(UInt64(2 + frame % 4), on: surface, graph, compositor, backend)
+        }
+        #expect(backend.liveTextures.count == 5)
+        #expect(backend.liveTextures.contains(old))
+        _ = show(2, on: surface, graph, compositor, backend)
+        #expect(backend.liveTextures.count == 4)
+        #expect(!backend.liveTextures.contains(old))
+        // A frame whose buffers can't be told apart is imported for
+        // itself, and the pool is kept for the frames after it.
+        let alone = try #require(show(nil, on: surface, graph, compositor, backend))
+        #expect(backend.liveTextures.count == 5)
+        let next = try #require(show(nil, on: surface, graph, compositor, backend))
+        #expect(next != alone)
+        #expect(!backend.liveTextures.contains(alone))
+        _ = show(3, on: surface, graph, compositor, backend)
+        #expect(backend.liveTextures.count == 4)
+    }
+
+    @Test func importedBuffersGoWithTheSurface() {
+        let surface = ExternalSurface()
+        surface.publish(frame: planar(Woken(), identifier: 1))
+        let (graph, compositor, backend) = make(surface)
+        backend.importsBuffers = true
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        _ = show(2, on: surface, graph, compositor, backend)
+        #expect(backend.liveTextures.count == 2)
+        // Pixels after them: both imports go.
+        publish(surface, width: 4, height: 2)
+        compositor.render(graph.displayList(), size: graph.size, scale: 1)
+        #expect(backend.liveTextures.count == 1)
+        #expect(updates(backend) >= 1)
     }
 }
 
