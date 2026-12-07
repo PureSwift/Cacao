@@ -15,26 +15,42 @@ import CacaoCompositor
 import CacaoHost
 import SDL3Swift
 
-/// A menu bar extra shown as an SDL tray icon: the menu bar's status area
-/// on macOS, the system tray elsewhere. Its menu holds the buttons of the
-/// extra's content, from a graph of the content outside any window.
+#if os(Linux)
+internal import CacaoDBusMenu
+internal import DBus
+#endif
+
+/// A menu bar extra. Where the Cacao desktop's menu bar hosts apps' own
+/// status items, it's one of those: see `DesktopStatusItem`. Elsewhere it's
+/// an SDL tray icon: the menu bar's status area on macOS, the system tray
+/// on other desktops. The tray's menu holds the buttons of the extra's
+/// content, from a graph of the content outside any window.
 @MainActor
 final class StatusItemHost {
 
+    private let description: StatusItemDescription
+
+    private let textEngine: SilicaTextEngine
+
     /// The tray icon, until the item closes.
     private var tray: SDLTray?
+
+    #if os(Linux)
+    /// The extra in the desktop's menu bar, instead of a tray icon.
+    private var desktopItem: DesktopStatusItem?
+    #endif
+
+    private var isClosed = false
 
     private let graph: ViewGraph
 
     /// The items the menu shows, to rebuild it only when they change.
     private var shown: [String] = []
 
-    init?(description: StatusItemDescription, textEngine: SilicaTextEngine) {
-        let icon = Self.iconSurface(description, textEngine: textEngine)
-        guard let tray = try? SDLTray(icon: icon, tooltip: description.title) else {
-            return nil
-        }
-        self.tray = tray
+    /// Shows the extra: `index` tells an app's extras apart.
+    init(description: StatusItemDescription, index: Int = 0, textEngine: SilicaTextEngine) {
+        self.description = description
+        self.textEngine = textEngine
         var environment = EnvironmentValues()
         environment.openURL = OpenURLAction { url in
             HostRuntime.open(url)
@@ -46,11 +62,54 @@ final class StatusItemHost {
             if let id { SDLHost.windowRequests.append(.closeScene(id)) }
         }
         self.graph = ViewGraph(rootView: description.content, environment: environment, textEngine: textEngine)
+        #if os(Linux)
+        Task {
+            await showOnDesktop(index: index)
+        }
+        #else
+        showInTray()
+        #endif
+    }
+
+    #if os(Linux)
+    /// Shows the extra in the desktop's menu bar, if one hosts apps' own
+    /// status items, and in the tray otherwise.
+    private func showOnDesktop(index: Int) async {
+        guard let connection = try? await DBusConnection.connect(to: .session) else {
+            showInTray()
+            return
+        }
+        guard await MenuBarItemClient.isHostAvailable(on: connection) else {
+            await connection.close()
+            showInTray()
+            return
+        }
+        let item = await DesktopStatusItem(description: description, content: graph, index: index,
+                                           connection: connection, textEngine: textEngine)
+        guard !isClosed else {
+            item.close()
+            return
+        }
+        desktopItem = item
+    }
+    #endif
+
+    private func showInTray() {
+        guard !isClosed else { return }
+        let icon = Self.iconSurface(description, textEngine: textEngine)
+        tray = try? SDLTray(icon: icon, tooltip: description.title)
         update()
     }
 
     /// Updates the content and rebuilds the menu if its items changed.
     func update() {
+        #if os(Linux)
+        if let desktopItem {
+            desktopItem.update()
+            return
+        }
+        #endif
+        guard tray != nil else { return }
         graph.update()
         graph.layout(in: CGSize(width: 320, height: 2000))
         let items = graph.menuItems()
@@ -73,8 +132,13 @@ final class StatusItemHost {
     }
 
     func close() {
+        isClosed = true
         // The tray icon goes with its last reference.
         tray = nil
+        #if os(Linux)
+        desktopItem?.close()
+        desktopItem = nil
+        #endif
     }
 
     /// The extra's symbol, or else its title, drawn for the tray.
