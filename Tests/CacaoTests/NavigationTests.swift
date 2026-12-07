@@ -93,6 +93,45 @@ extension ViewGraph {
         #expect(graph.texts.contains("Settings"))
     }
 
+    /// A screen whose content changes loses the toolbar of the view that
+    /// went, and has only the one of the view that came.
+    @Test func toolbarLeavesWithTheViewThatSetIt() {
+        struct Switching: View {
+            @State var showsSecond = false
+            var body: some View {
+                NavigationStack {
+                    VStack {
+                        Button("Switch") { showsSecond.toggle() }
+                        if showsSecond {
+                            Text("Second content")
+                                .toolbar {
+                                    ToolbarItem(placement: .primaryAction) { Button("Second item") { } }
+                                }
+                        } else {
+                            Text("First content")
+                                .toolbar {
+                                    ToolbarItem(placement: .primaryAction) { Button("First item") { } }
+                                }
+                        }
+                    }
+                    .navigationTitle("Screen")
+                }
+            }
+        }
+        let graph = layout(Switching(), width: 400, height: 500)
+        graph.settle()
+        #expect(graph.texts.contains("First item"))
+        #expect(!graph.texts.contains("Second item"))
+        graph.tapText("Switch")
+        graph.settle()
+        #expect(graph.texts.contains("Second item"))
+        #expect(!graph.texts.contains("First item"))
+        graph.tapText("Switch")
+        graph.settle()
+        #expect(graph.texts.filter { $0 == "First item" }.count == 1)
+        #expect(!graph.texts.contains("Second item"))
+    }
+
     @Test func linkPushesDestinationView() {
         let graph = layout(Root(), width: 400, height: 500)
         graph.settle()
