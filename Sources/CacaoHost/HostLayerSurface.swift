@@ -72,13 +72,18 @@ public struct HostLayerSurface: Equatable, Sendable {
     /// What the surface is for, such as `dock`, for the compositor's rules.
     public var namespace: String
 
+    /// The screen the surface goes on, one of `HostRuntime.layerScreens`,
+    /// or nil for the screen the system chooses.
+    public var screen: HostScreenID?
+
     public init(
         layer: Layer,
         edges: Edges,
         exclusiveZone: CGFloat = 0,
         margins: HostInsets = HostInsets(),
         keyboardInteractivity: KeyboardInteractivity = .onDemand,
-        namespace: String = ""
+        namespace: String = "",
+        screen: HostScreenID? = nil
     ) {
         self.layer = layer
         self.edges = edges
@@ -86,6 +91,7 @@ public struct HostLayerSurface: Equatable, Sendable {
         self.margins = margins
         self.keyboardInteractivity = keyboardInteractivity
         self.namespace = namespace
+        self.screen = screen
     }
 
     /// The size to ask the compositor for: 0 along an axis anchored at both
@@ -95,5 +101,17 @@ public struct HostLayerSurface: Equatable, Sendable {
             width: edges.isSuperset(of: [.left, .right]) ? 0 : size.width,
             height: edges.isSuperset(of: [.top, .bottom]) ? 0 : size.height
         )
+    }
+}
+
+/// A screen a window can be put in a layer of. A screen keeps its ID while
+/// it's connected, and has another if it comes back.
+public struct HostScreenID: Hashable, Sendable {
+
+    /// The system's number for the screen.
+    public let rawValue: UInt32
+
+    public init(rawValue: UInt32) {
+        self.rawValue = rawValue
     }
 }
