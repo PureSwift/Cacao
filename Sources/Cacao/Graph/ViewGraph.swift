@@ -447,6 +447,17 @@ package final class ViewGraph {
 
     // MARK: Queries
 
+    /// The frame the root view took in the last layout, padding and all,
+    /// without what's presented over it: what a window that fits its
+    /// content is sized by.
+    package var contentFrame: CGRect {
+        // The window's own layout fills the container; its first child is
+        // the content.
+        guard let content = root.topLevelUnits.first?.children.first else { return .zero }
+        let frame = content.subtreeFrame
+        return frame.isNull ? .zero : frame
+    }
+
     /// The frames of every view with an accessibility identifier, from the
     /// last layout.
     package func identifiedFrames() -> [String: CGRect] {
