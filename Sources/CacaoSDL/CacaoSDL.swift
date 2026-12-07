@@ -90,6 +90,7 @@ public enum SDLHost {
             HostRuntime.runsWithoutWindows = { !statusItems.isEmpty }
             HostRuntime.addWakeHook {
                 handleWindowRequests()
+                followScreens()
                 for item in statusItems {
                     item.update()
                 }
@@ -113,6 +114,7 @@ public enum SDLHost {
         statusItems = []
         descriptions = []
         windowRequests = []
+        screenWindows = []
     }
 
     /// The SwiftUI scenes of the open windows.
@@ -120,13 +122,80 @@ public enum SDLHost {
         HostRuntime.windows.compactMap { $0.scene as? WindowScene }
     }
 
+    /// Opens a scene's window, or one on every screen for a scene whose
+    /// windows are in a layer of each: those are kept up with the screens
+    /// from then on. Returns the window, or the first of them.
     @discardableResult
     private static func open(_ description: WindowDescription, value: AnyHashable? = nil) -> HostWindow? {
+        let screens = HostRuntime.layerScreens
+        guard description.layer?.screens == .all, !screens.isEmpty else {
+            return open(description, value: value, screen: nil)
+        }
+        var group = ScreenWindows(description: description, value: value)
+        for screen in screens {
+            group.windows[screen] = open(description, value: value, screen: screen)
+        }
+        group.screens = Set(screens)
+        screenWindows.append(group)
+        return screens.first.flatMap { group.windows[$0] }
+    }
+
+    /// A scene's windows in a layer of every screen.
+    private struct ScreenWindows {
+
+        let description: WindowDescription
+
+        let value: AnyHashable?
+
+        var windows: [HostScreenID: HostWindow] = [:]
+
+        /// The screens a window was opened on. A screen that comes back
+        /// is a new one, so each is tried once.
+        var screens: Set<HostScreenID> = []
+    }
+
+    private static var screenWindows: [ScreenWindows] = []
+
+    /// Opens a window on each screen that came, for the scenes with one on
+    /// every screen. The system closes the window of a screen that went.
+    private static func followScreens() {
+        guard !screenWindows.isEmpty else { return }
+        let screens = HostRuntime.layerScreens
+        let open = Set(HostRuntime.windows.map(ObjectIdentifier.init))
+        for index in screenWindows.indices {
+            var group = screenWindows[index]
+            // Windows the system closed with their screens.
+            group.windows = group.windows.filter { open.contains(ObjectIdentifier($0.value)) }
+            for screen in screens where !group.screens.contains(screen) {
+                group.screens.insert(screen)
+                group.windows[screen] = Self.open(group.description, value: group.value, screen: screen)
+            }
+            group.screens.formIntersection(screens)
+            screenWindows[index] = group
+        }
+    }
+
+    /// Closes a window the app asked to close. One of a scene's windows on
+    /// every screen closes them all, and no more open for new screens.
+    private static func close(_ window: HostWindow) {
+        guard let index = screenWindows.firstIndex(where: { group in group.windows.values.contains { $0 === window } }) else {
+            HostRuntime.close(window)
+            return
+        }
+        let group = screenWindows.remove(at: index)
+        for window in group.windows.values {
+            HostRuntime.close(window)
+        }
+    }
+
+    private static func open(_ description: WindowDescription, value: AnyHashable?, screen: HostScreenID?) -> HostWindow? {
         guard let textEngine = HostRuntime.textEngine else { return nil }
+        var layer = description.layer.map(HostLayerSurface.init)
+        layer?.screen = screen
         return HostRuntime.openWindow(
             title: description.title,
             size: description.defaultSize ?? CGSize(width: 800, height: 600),
-            layer: description.layer.map(HostLayerSurface.init),
+            layer: layer,
             decorations: description.windowStyle.chrome(for: InterfaceLook.appDefault).drawsOwnDecorations ? .none : .system
         ) { window in
             WindowScene(description: description, value: value, window: window, textEngine: textEngine)
@@ -169,11 +238,11 @@ public enum SDLHost {
                 }
                 open(description, value: value)
             case let .close(window):
-                HostRuntime.close(window)
+                close(window)
             case let .closeScene(sceneID):
                 for scene in scenes where scene.sceneID == sceneID {
                     if let window = scene.window {
-                        HostRuntime.close(window)
+                        close(window)
                     }
                 }
             }
