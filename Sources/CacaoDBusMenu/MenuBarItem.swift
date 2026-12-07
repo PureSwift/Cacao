@@ -91,7 +91,7 @@ public struct MenuBarItemClick: Equatable, Sendable {
         public static let command = Modifiers(rawValue: 8)
     }
 
-    /// Where the item is, in points from the top left of the screens.
+    /// Where the item is, in points from the top left of its screen.
     public struct Frame: Equatable, Sendable {
 
         public var x: Int32
