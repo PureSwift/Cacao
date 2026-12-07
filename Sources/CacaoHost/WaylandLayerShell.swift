@@ -194,7 +194,8 @@ private extension HostLayerSurface.Layer {
         case .background: CacaoLayerBackground
         case .bottom: CacaoLayerBottom
         case .top: CacaoLayerTop
-        case .overlay: CacaoLayerOverlay
+        // A lock screen's window is made by `WaylandSessionLock`.
+        case .overlay, .sessionLock: CacaoLayerOverlay
         }
     }
 }
