@@ -67,6 +67,55 @@ struct CacaoDemoApp: App {
         MenuBarExtra("Cacao", systemImage: "bolt.fill") {
             OpenSettingsButton(title: "Settings…")
         }
+        // An extra that draws its own label, with a window under it.
+        MenuBarExtra {
+            DemoExtraPanel()
+        } label: {
+            DemoExtraLabel()
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// How many times the demo's menu bar extra was counted up: its label
+/// shows it, and its window changes it.
+@MainActor
+final class DemoExtraCount: ObservableObject {
+
+    static let shared = DemoExtraCount()
+
+    @Published var value = 3
+}
+
+/// The label of the demo's menu bar extra: as wide as what it shows.
+struct DemoExtraLabel: View {
+
+    @ObservedObject var count = DemoExtraCount.shared
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "cup.and.saucer.fill")
+            Text("\(count.value) cups")
+        }
+    }
+}
+
+/// The window of the demo's menu bar extra.
+struct DemoExtraPanel: View {
+
+    @ObservedObject var count = DemoExtraCount.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Cups today")
+                .font(.headline)
+            Stepper("\(count.value) cups", value: $count.value, in: 0...99)
+            Button("Start over") {
+                count.value = 0
+            }
+        }
+        .padding(16)
+        .frame(width: 260)
     }
 }
 
