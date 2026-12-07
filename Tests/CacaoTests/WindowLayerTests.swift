@@ -64,4 +64,25 @@ struct LayeredApp: App {
 
         #expect(windows[2].layer == nil)
     }
+
+    @Test func aLockScreenIsOnEveryScreen() throws {
+        let windows = LockApp().body.windowDescriptions()
+        let lock = try #require(windows.first?.layer)
+        #expect(lock.layer == .sessionLock)
+        #expect(lock.screens == .all)
+    }
+}
+
+/// A lock screen.
+@MainActor
+struct LockApp: App {
+
+    init() { }
+
+    var body: some Scene {
+        WindowGroup("Lock") {
+            Text("Locked")
+        }
+        .windowLayer(.sessionLock, edges: .all, keyboardInteractivity: .exclusive, screens: .all)
+    }
 }
