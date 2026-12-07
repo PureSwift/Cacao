@@ -68,6 +68,9 @@ internal struct SceneModifiers {
 
     /// Who draws the windows' title bars, if a modifier says.
     var windowStyle: WindowStyleKind?
+
+    /// How menu bar extras show their content, if a modifier says.
+    var menuBarExtraStyle: MenuBarExtraStyleKind?
 }
 
 /// A window a host should open for an app.
