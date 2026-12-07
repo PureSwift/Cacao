@@ -2,6 +2,7 @@ add_subdirectory(CacaoRender)
 add_subdirectory(CacaoTokens)
 add_subdirectory(Cacao)
 add_subdirectory(CacaoScrollPhysics)
+add_subdirectory(CacaoIconTheme)
 add_subdirectory(CacaoCompositor)
 
 if(CACAO_BUILD_HOST)
