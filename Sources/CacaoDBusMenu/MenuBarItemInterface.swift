@@ -35,7 +35,7 @@ public import DBus
 /// - `Clicked(u button, u modifiers, i x, i y, i width, i height)`: the item
 ///   was clicked with a button (1 primary, 2 secondary, 3 middle) while
 ///   modifiers were held (1 shift, 2 control, 4 option, 8 command); the
-///   rectangle is the item's, in points from the top left of the screens.
+///   rectangle is the item's, in points from the top left of its screen.
 /// - `Changed()`, a signal: the properties are to be read again.
 public enum MenuBarItemInterface {
 
