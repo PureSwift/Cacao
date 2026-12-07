@@ -95,6 +95,10 @@ public enum HostRuntime {
 
     /// Initializes SDL's video subsystem, runs `body`, then shuts SDL down.
     public static func withVideo<T>(_ body: () throws -> T) throws -> T {
+        // SDL keeps the screen from blanking and locking while an app
+        // runs, as a game wants. Apps aren't games: the system's idle time
+        // is left alone.
+        _ = SDL.setHint("SDL_VIDEO_ALLOW_SCREENSAVER", "1")
         do {
             try SDL.initialize(subSystems: [.video])
         } catch {
