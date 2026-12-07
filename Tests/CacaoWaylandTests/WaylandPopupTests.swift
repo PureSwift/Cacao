@@ -58,7 +58,8 @@ private let recordDismissal: CacaoPopupDoneCallback = { _ in
             layer: CacaoLayerTop,
             anchors: CacaoLayerAnchorTop.rawValue | CacaoLayerAnchorLeft.rawValue | CacaoLayerAnchorRight.rawValue,
             exclusive_zone: 28, margin_top: 0, margin_right: 0, margin_bottom: 0, margin_left: 0,
-            width: 0, height: 28, keyboard_interactivity: CacaoLayerKeyboardInteractivityNone, name_space: nil
+            width: 0, height: 28, keyboard_interactivity: CacaoLayerKeyboardInteractivityNone, name_space: nil,
+            output: 0
         )
         return try #require(cacao_wayland_layer_surface_create(shell, wlSurface, &options, nil, nil, nil))
     }
