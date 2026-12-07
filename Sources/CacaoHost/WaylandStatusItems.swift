@@ -52,7 +52,7 @@ final class WaylandStatusItemWindow {
     var onDismiss: () -> Void
 
     /// Places a window, by its surface, under a status item's rectangle on
-    /// the screens. Returns nil without a status item manager.
+    /// its screen. Returns nil without a status item manager.
     init?(surface: UnsafeMutableRawPointer, anchor: CGRect, onDismiss: @escaping () -> Void) {
         guard let manager = WaylandStatusItems.current else { return nil }
         self.onDismiss = onDismiss
