@@ -14,8 +14,9 @@ import Foundation
 /// a panel, dock or desktop anchored to the screen's edges.
 ///
 /// On Wayland compositors with `wlr-layer-shell` (sway, Hyprland, KDE and
-/// the like) the window becomes a layer surface. Everywhere else it opens
-/// as an ordinary window.
+/// the like) the window becomes a layer surface, or a lock screen's
+/// surface, over `ext-session-lock`, for the session lock layer.
+/// Everywhere else it opens as an ordinary window.
 public struct HostLayerSurface: Equatable, Sendable {
 
     /// The layers, from the bottom of the stack up. Windows are drawn
@@ -25,6 +26,9 @@ public struct HostLayerSurface: Equatable, Sendable {
         case bottom
         case top
         case overlay
+        /// Over everything, with the session locked: a lock screen's. The
+        /// edges, margins and the rest don't apply.
+        case sessionLock
     }
 
     /// The edges of the screen a surface is anchored to.
