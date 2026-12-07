@@ -28,7 +28,7 @@ struct LayeredApp: App {
         Window("Desktop", id: "desktop") {
             Text("Desktop")
         }
-        .windowLayer(.background, edges: .all, exclusiveZone: -1)
+        .windowLayer(.background, edges: .all, exclusiveZone: -1, screens: .all)
         .windowLayer(.overlay, edges: .top)
         Window("Notes", id: "notes") {
             Text("Notes")
@@ -50,6 +50,7 @@ struct LayeredApp: App {
         #expect(bar.margins == EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
         #expect(bar.keyboardInteractivity == .none)
         #expect(bar.namespace == "menubar")
+        #expect(bar.screens == .one)
         #expect(windows[0].defaultSize == CGSize(width: 800, height: 28))
 
         // The modifier nearest the scene wins.
@@ -59,6 +60,7 @@ struct LayeredApp: App {
         #expect(desktop.exclusiveZone == -1)
         #expect(desktop.keyboardInteractivity == .onDemand)
         #expect(desktop.namespace == "")
+        #expect(desktop.screens == .all)
 
         #expect(windows[2].layer == nil)
     }
