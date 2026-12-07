@@ -141,6 +141,9 @@ public final class HostWindow {
     /// The window's surface in a layer of the screen, if it's in one.
     private var layerSurface: WaylandLayerSurface?
 
+    /// The window's surface as a lock screen's, if it's one.
+    private var lockSurface: WaylandLockSurface?
+
     /// The window's tie to the app's menu, through the compositor.
     private var windowMenu: WaylandWindowMenu?
     #endif
@@ -153,7 +156,7 @@ public final class HostWindow {
     /// dock, rather than among the windows.
     public var isInLayer: Bool {
         #if os(Linux)
-        layerSurface != nil
+        layerSurface != nil || lockSurface != nil
         #else
         false
         #endif
@@ -161,9 +164,19 @@ public final class HostWindow {
 
     /// Whether the system took a window in a layer away, as when its screen
     /// went away.
+    /// Whether the window is a lock screen's, with the session locked or
+    /// about to be.
+    public var isSessionLock: Bool {
+        #if os(Linux)
+        lockSurface != nil
+        #else
+        false
+        #endif
+    }
+
     var isLayerClosed: Bool {
         #if os(Linux)
-        layerSurface?.isClosed ?? false
+        layerSurface?.isClosed ?? lockSurface?.isClosed ?? false
         #else
         false
         #endif
@@ -191,14 +204,23 @@ public final class HostWindow {
         // A window in a layer, where the compositor has a layer shell; an
         // ordinary window otherwise.
         var surface: WaylandLayerSurface?
-        if let layer, !isHidden, let layered = WaylandLayerShell.makeWindow(title: title, size: size, options: layer) {
-            made = layered.window
-            surface = layered.surface
+        var lockSurface: WaylandLockSurface?
+        if let layer, !isHidden {
+            if layer.layer == .sessionLock {
+                // A lock screen's, where the compositor locks sessions.
+                if let locked = WaylandSessionLock.makeWindow(title: title, size: size, screen: layer.screen) {
+                    made = locked.window
+                    lockSurface = locked.surface
+                }
+            } else if let layered = WaylandLayerShell.makeWindow(title: title, size: size, options: layer) {
+                made = layered.window
+                surface = layered.surface
+            }
         }
         #endif
         var isInLayer = false
         #if os(Linux)
-        isInLayer = surface != nil
+        isInLayer = surface != nil || lockSurface != nil
         #endif
         if made == nil {
             var options: BitMaskOptionSet<SDLWindow.Option> = isHidden ? [.hidden, .highPixelDensity] : [.resizable, .highPixelDensity]
@@ -215,11 +237,13 @@ public final class HostWindow {
         guard let window = made, let renderer = try? SDLRenderer(window: window, driver: driver) else {
             #if os(Linux)
             surface?.destroy()
+            lockSurface?.destroy()
             #endif
             return nil
         }
         #if os(Linux)
         self.layerSurface = surface
+        self.lockSurface = lockSurface
         #endif
         try? renderer.setVSync(.every(1))
         // A window in a layer has no decorations, and isn't moved.
@@ -392,6 +416,8 @@ public final class HostWindow {
         // The layer and popup roles and the menu go before SDL destroys the
         // surface.
         layerSurface?.destroy()
+        lockSurface?.destroy()
+        lockSurface = nil
         waylandPopup?.destroy()
         waylandPopup = nil
         windowMenu?.destroy()
