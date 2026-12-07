@@ -44,6 +44,19 @@ public enum WindowLayerKeyboardInteractivity: Hashable, Sendable {
     case onDemand
 }
 
+/// Which screens a scene's windows in a layer are on.
+public enum WindowLayerScreens: Hashable, Sendable {
+
+    /// One window, on the screen the system chooses: often the one with
+    /// keyboard focus.
+    case one
+
+    /// A window on every screen, each with the scene's content, as for a
+    /// menu bar or a desktop. Windows open and close as screens come and
+    /// go.
+    case all
+}
+
 /// Where a scene's windows go in a layer of the screen.
 package struct WindowLayerPlacement: Hashable, Sendable {
 
@@ -59,6 +72,8 @@ package struct WindowLayerPlacement: Hashable, Sendable {
     package var keyboardInteractivity: WindowLayerKeyboardInteractivity
 
     package var namespace: String
+
+    package var screens: WindowLayerScreens = .one
 }
 
 extension Scene {
@@ -91,13 +106,16 @@ extension Scene {
     ///   - keyboardInteractivity: Whether the windows take keyboard focus.
     ///   - namespace: What the windows are, such as `dock`, for the
     ///     compositor's rules.
+    ///   - screens: Whether there's one window, on the screen the system
+    ///     chooses, or one on every screen.
     public func windowLayer(
         _ layer: WindowLayer,
         edges: Edge.Set,
         exclusiveZone: CGFloat = 0,
         margins: EdgeInsets = EdgeInsets(),
         keyboardInteractivity: WindowLayerKeyboardInteractivity = .onDemand,
-        namespace: String = ""
+        namespace: String = "",
+        screens: WindowLayerScreens = .one
     ) -> some Scene {
         let placement = WindowLayerPlacement(
             layer: layer,
@@ -105,7 +123,8 @@ extension Scene {
             exclusiveZone: exclusiveZone,
             margins: margins,
             keyboardInteractivity: keyboardInteractivity,
-            namespace: namespace
+            namespace: namespace,
+            screens: screens
         )
         return _SceneModifierContent(content: self) { $0.layer = placement }
     }
