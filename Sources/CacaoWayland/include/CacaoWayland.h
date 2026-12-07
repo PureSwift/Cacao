@@ -90,6 +90,9 @@ typedef struct CacaoLayerSurfaceOptions {
     CacaoLayerKeyboardInteractivity keyboard_interactivity;
     /// What the surface is for, such as "dock", for the compositor's rules.
     const char *name_space;
+    /// The screen it goes on, one of the shell's outputs, or 0 for the
+    /// screen the compositor chooses.
+    uint32_t output;
 } CacaoLayerSurfaceOptions;
 
 /// The compositor gave the surface a size, in surface coordinates. A width
@@ -108,11 +111,19 @@ typedef struct CacaoWaylandLayerSurface CacaoWaylandLayerSurface;
 /// no layer shell.
 CacaoWaylandLayerShell *cacao_wayland_layer_shell_create(void *display);
 
+/// How many screens the compositor has, as of the last dispatch.
+uint32_t cacao_wayland_layer_shell_output_count(CacaoWaylandLayerShell *shell);
+
+/// A screen's number, which is never 0 and is its own for as long as the
+/// connection lasts: a screen that comes back has a new one.
+uint32_t cacao_wayland_layer_shell_output_at(CacaoWaylandLayerShell *shell, uint32_t index);
+
 /// Gives a surface with no role yet (a `struct wl_surface *`) the layer
-/// role, on the screen the compositor chooses, and waits for the compositor's
+/// role, on the screen asked for or the one the compositor chooses, and
+/// waits for the compositor's
 /// first size, which it calls back with before returning. The surface must
 /// have no buffer attached until then. Returns NULL if the compositor
-/// closed the surface instead.
+/// closed the surface instead, or the screen asked for has gone.
 CacaoWaylandLayerSurface *cacao_wayland_layer_surface_create(
     CacaoWaylandLayerShell *shell,
     void *surface,
