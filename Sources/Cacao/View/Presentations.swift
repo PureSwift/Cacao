@@ -272,6 +272,25 @@ extension View {
         modifier(_ContextMenuModifier(items: AnyView(_MenuContent(content: AnyView(menuItems())))))
     }
 
+    /// Shows a menu under a view while a binding is true, as a click on a
+    /// `Menu` shows its own: for a menu that something other than a click
+    /// on it opens. Choosing an item or clicking elsewhere closes it and
+    /// sets the binding to false. Not in SwiftUI.
+    public func menu<MenuItems: View>(isPresented: Binding<Bool>, @ViewBuilder menuItems: () -> MenuItems) -> some View {
+        modifier(_PresentationModifier(
+            isPresented: isPresented,
+            style: { node in .popup(anchor: node.windowFrame, edge: .bottom) },
+            presentation: AnyView(_MenuContent(content: AnyView(menuItems()))),
+            onDismiss: nil
+        ))
+    }
+
+    /// Performs an action on a secondary click on a view, such as a right
+    /// click, instead of showing a context menu. Not in SwiftUI.
+    public func onSecondaryClick(perform action: @escaping @MainActor () -> Void) -> some View {
+        modifier(_SecondaryClickModifier(action: action))
+    }
+
     /// Adds custom swipe actions to a row in a list. With a pointer, there's
     /// no swipe: the actions show in the row's context menu, as on the Mac.
     public func swipeActions<T: View>(
@@ -369,15 +388,35 @@ internal struct _ContextMenuModifier: ViewModifier, PrimitiveViewModifier {
     typealias Body = Never
 }
 
+internal struct _SecondaryClickModifier: ViewModifier, PrimitiveViewModifier {
+
+    let action: @MainActor () -> Void
+
+    func resolve(content: any View, in context: ResolveContext) -> Resolution {
+        var attributes = NodeAttributes()
+        attributes.secondaryAction = action
+        return Resolution(children: [ChildView(key: 0, view: content)], attributes: attributes)
+    }
+
+    typealias Body = Never
+}
+
 extension ViewGraph {
 
-    /// Opens the context menu of the innermost view under a point that has
-    /// one, at the point; returns whether one opened.
+    /// Performs the secondary click action of the innermost view under a
+    /// point that has one, or opens its context menu at the point; returns
+    /// whether either happened.
     @discardableResult
     package func secondaryClick(at point: CGPoint) -> Bool {
         let path = root.hitTest(point) ?? []
-        guard let node = path.last(where: { $0.attributes.contextMenu != nil }),
-              let items = node.attributes.contextMenu else {
+        guard let node = path.last(where: { $0.attributes.contextMenu != nil || $0.attributes.secondaryAction != nil }) else {
+            return false
+        }
+        if let action = node.attributes.secondaryAction {
+            action()
+            return true
+        }
+        guard let items = node.attributes.contextMenu else {
             return false
         }
         dismissAllPopups()
