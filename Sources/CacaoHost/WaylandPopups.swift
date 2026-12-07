@@ -14,7 +14,9 @@ import SDL3Swift
 internal import CacaoWayland
 
 /// The compositor's xdg shell and seat, for popups as surfaces of their
-/// own: bound on SDL's Wayland connection when a popup first opens.
+/// own: bound on SDL's Wayland connection as the app starts, since a
+/// popup's grab names the click that opened it, which has to have been
+/// heard.
 @MainActor
 enum WaylandPopups {
 
@@ -33,6 +35,13 @@ enum WaylandPopups {
             }
         }
         return popups
+    }
+
+    /// Starts listening for the seat's input, before the first popup: the
+    /// first menu an app opens would otherwise have no grab, and stay open
+    /// through clicks elsewhere.
+    static func start() {
+        _ = current
     }
 
     /// Delivers the configure and done events SDL read from the connection.
