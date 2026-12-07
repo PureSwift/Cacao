@@ -101,8 +101,8 @@ public enum SDLHost {
             // The first scene's window opens at launch; the others open
             // with `openWindow`.
             descriptions = app.body.windowDescriptions()
-            statusItems = app.body.statusItemDescriptions().compactMap {
-                StatusItemHost(description: $0, textEngine: textEngine)
+            statusItems = app.body.statusItemDescriptions().enumerated().map { index, description in
+                StatusItemHost(description: description, index: index, textEngine: textEngine)
             }
             for description in descriptions.filter(\.opensAtLaunch).prefix(1) {
                 open(description)
