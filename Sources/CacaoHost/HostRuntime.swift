@@ -327,6 +327,7 @@ public enum HostRuntime {
                     WaylandLayerShell.stop()
                     WaylandSessionLock.stop()
                     WaylandAppMenu.stop()
+                    WaylandStatusItems.stop()
                 }
                 #endif
                 setup()
