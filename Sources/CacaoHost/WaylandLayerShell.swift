@@ -39,6 +39,16 @@ enum WaylandLayerShell {
         return shell
     }
 
+    /// The screens a layer window can be put on, in the order they came.
+    /// Empty without a layer shell.
+    static var screens: [HostScreenID] {
+        guard let shell = current else { return [] }
+        return (0 ..< cacao_wayland_layer_shell_output_count(shell)).compactMap { index in
+            let id = cacao_wayland_layer_shell_output_at(shell, index)
+            return id == 0 ? nil : HostScreenID(rawValue: id)
+        }
+    }
+
     /// Delivers the configure and close events SDL read from the connection.
     static func dispatch() {
         cacao_wayland_layer_shell_dispatch(shell)
@@ -117,19 +127,19 @@ final class WaylandLayerSurface {
         let margins = options.margins
         let context = Unmanaged.passUnretained(self).toOpaque()
         surface = namespace.withCString { name in
-            var parameters = CacaoLayerSurfaceOptions(
-                layer: options.layer.cValue,
-                anchors: options.edges.rawValue,
-                exclusive_zone: Int32(options.exclusiveZone.rounded()),
-                margin_top: Int32(margins.top.rounded()),
-                margin_right: Int32(margins.right.rounded()),
-                margin_bottom: Int32(margins.bottom.rounded()),
-                margin_left: Int32(margins.left.rounded()),
-                width: UInt32(max(requested.width, 0).rounded()),
-                height: UInt32(max(requested.height, 0).rounded()),
-                keyboard_interactivity: options.keyboardInteractivity.cValue,
-                name_space: name
-            )
+            var parameters = CacaoLayerSurfaceOptions()
+            parameters.layer = options.layer.cValue
+            parameters.anchors = options.edges.rawValue
+            parameters.exclusive_zone = Int32(options.exclusiveZone.rounded())
+            parameters.margin_top = Int32(margins.top.rounded())
+            parameters.margin_right = Int32(margins.right.rounded())
+            parameters.margin_bottom = Int32(margins.bottom.rounded())
+            parameters.margin_left = Int32(margins.left.rounded())
+            parameters.width = UInt32(max(requested.width, 0).rounded())
+            parameters.height = UInt32(max(requested.height, 0).rounded())
+            parameters.keyboard_interactivity = options.keyboardInteractivity.cValue
+            parameters.name_space = name
+            parameters.output = options.screen?.rawValue ?? 0
             return cacao_wayland_layer_surface_create(shell, wlSurface, &parameters, configureCallback, closedCallback, context)
         }
         guard surface != nil else { return nil }

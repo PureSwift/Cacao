@@ -50,7 +50,8 @@ private let recordClose: CacaoLayerClosedCallback = { _ in
             width: 0,
             height: 28,
             keyboard_interactivity: CacaoLayerKeyboardInteractivityOnDemand,
-            name_space: nil
+            name_space: nil,
+            output: 0
         )
     }
 
