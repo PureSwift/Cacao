@@ -6,7 +6,8 @@
 //  gestures with their rotation, layer-shell surfaces, for panels and docks
 //  anchored to the edges of a screen, a lock screen's surfaces, popups as
 //  surfaces of their own, and
-//  the KDE appmenu protocol, which ties a window to its menu on D-Bus. Linux
+//  the KDE appmenu protocol, which ties a window to its menu on D-Bus, and
+//  the Cacao desktop's own, which opens a window under a status item. Linux
 //  only; elsewhere these do nothing.
 //
 
@@ -342,5 +343,39 @@ void cacao_wayland_appmenu_destroy(CacaoWaylandAppMenu *menu);
 
 /// Destroy the manager's menus first.
 void cacao_wayland_appmenu_manager_destroy(CacaoWaylandAppMenuManager *manager);
+
+// MARK: - Status items' windows
+
+typedef struct CacaoWaylandStatusItemManager CacaoWaylandStatusItemManager;
+
+typedef struct CacaoWaylandStatusItemWindow CacaoWaylandStatusItemWindow;
+
+/// The user clicked somewhere other than a status item's window, or another
+/// window took keyboard focus. Called where the display's events are read.
+typedef void (*CacaoWaylandStatusItemDismissed)(void *context);
+
+/// Binds the Cacao desktop's status item manager
+/// (`zcacao_status_item_manager_v1`) on a Wayland display (a
+/// `struct wl_display *`). Returns NULL if the compositor doesn't offer it:
+/// then windows open wherever the compositor puts them.
+CacaoWaylandStatusItemManager *cacao_wayland_status_item_manager_create(void *display);
+
+/// Makes a window, by its surface (a `struct wl_surface *`), the one that
+/// opens under a status item: the compositor places it under the item's
+/// rectangle, which is in points from the top left of the screens, as the
+/// menu bar gives it with a click. Best asked before the window is shown.
+CacaoWaylandStatusItemWindow *cacao_wayland_status_item_window_create(CacaoWaylandStatusItemManager *manager, void *surface,
+                                                                      int32_t x, int32_t y, int32_t width, int32_t height,
+                                                                      CacaoWaylandStatusItemDismissed dismissed, void *context);
+
+/// Moves the window under another rectangle.
+void cacao_wayland_status_item_window_set_anchor(CacaoWaylandStatusItemWindow *window,
+                                                 int32_t x, int32_t y, int32_t width, int32_t height);
+
+/// Makes the window ordinary again, before its surface is destroyed.
+void cacao_wayland_status_item_window_destroy(CacaoWaylandStatusItemWindow *window);
+
+/// Destroy the manager's windows first.
+void cacao_wayland_status_item_manager_destroy(CacaoWaylandStatusItemManager *manager);
 
 #endif
