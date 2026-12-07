@@ -399,7 +399,7 @@ public final class HostWindow {
     /// Makes this the window that opens under one of the app's status items
     /// in the menu bar: where the desktop places such windows, it goes under
     /// the item's rectangle, which is in points from the top left of the
-    /// screens, as the menu bar gives it with a click. `onDismiss` hears a
+    /// item's screen, as the menu bar gives it with a click. `onDismiss` hears a
     /// click somewhere else. Returns whether the desktop places it;
     /// otherwise the window opens where any other does.
     @discardableResult
