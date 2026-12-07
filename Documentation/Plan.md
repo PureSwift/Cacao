@@ -75,7 +75,15 @@ Notes:
   from the CMake build. Command menus live in each window's graph as an unseen
   layer, so their shortcuts work everywhere, and the host reads their items
   from there; on macOS they fill the menu bar when opened. Menu bar extras
-  are SDL tray icons whose menus come from a graph of their content. Drags
+  are SDL tray icons whose menus come from a graph of their content. On the
+  Cacao desktop they're the menu bar's own status items instead, over an
+  interface of the desktop's (`MenuBarItemInterface` in `CacaoDBusMenu`, on
+  the session bus): the app draws the extra's label itself, as wide as it
+  is, and the bar shows the drawing; a click opens the content's buttons
+  as a menu in the bar, or tells the app where the extra is on the screen,
+  and a window-style extra opens its content in a window the compositor
+  places under it (`cacao-status-item-unstable-v1`, in `CacaoWayland`).
+  Perry's `NSStatusItem` uses the same two. Drags
   within a window move values; drops from the system arrive as file URLs
   and text, converted to what the destination takes. On macOS, each window
   shows its accessibility tree to VoiceOver as NSAccessibility elements.
