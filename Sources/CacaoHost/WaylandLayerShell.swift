@@ -39,6 +39,16 @@ enum WaylandLayerShell {
         return shell
     }
 
+    /// The screens a layer window can be put on, in the order they came.
+    /// Empty without a layer shell.
+    static var screens: [HostScreenID] {
+        guard let shell = current else { return [] }
+        return (0 ..< cacao_wayland_layer_shell_output_count(shell)).compactMap { index in
+            let id = cacao_wayland_layer_shell_output_at(shell, index)
+            return id == 0 ? nil : HostScreenID(rawValue: id)
+        }
+    }
+
     /// Delivers the configure and close events SDL read from the connection.
     static func dispatch() {
         cacao_wayland_layer_shell_dispatch(shell)
@@ -129,6 +139,7 @@ final class WaylandLayerSurface {
             parameters.height = UInt32(max(requested.height, 0).rounded())
             parameters.keyboard_interactivity = options.keyboardInteractivity.cValue
             parameters.name_space = name
+            parameters.output = options.screen?.rawValue ?? 0
             return cacao_wayland_layer_surface_create(shell, wlSurface, &parameters, configureCallback, closedCallback, context)
         }
         guard surface != nil else { return nil }
