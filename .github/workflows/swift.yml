@@ -97,6 +97,7 @@ jobs:
       - name: Configure
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCACAO_BUILD_DEMO=ON \
+            -DCACAO_DEMO_ARGUMENT_PARSER_LIBRARY= \
             -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
             -DCMAKE_Swift_FLAGS="-I $PWD/dependencies -L $PWD/dependencies -Xcc -I$(brew --prefix)/include"
       - name: Build
@@ -148,6 +149,7 @@ jobs:
             flags="$flags -Xcc $flag"
           done
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCACAO_BUILD_DEMO=ON \
+            -DCACAO_DEMO_ARGUMENT_PARSER_LIBRARY= \
             -DCMAKE_PREFIX_PATH=/opt/sdl3 -DCMAKE_Swift_FLAGS="$flags"
       - name: Build
         run: cmake --build build

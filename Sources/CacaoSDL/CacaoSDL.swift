@@ -52,6 +52,26 @@ public enum SDLHost {
     /// Apps whose windows are all in layers of the screen serve none.
     public static var exportsMenus = true
 
+    /// Whether windows in the session lock layer lock the session: false
+    /// where the system has no such lock, and they open as windows.
+    public static var canLockSession: Bool {
+        HostRuntime.canLockSession
+    }
+
+    /// Whether the session is locked, with this app its lock screen. The
+    /// system answers a little after the first lock window opens.
+    public static var isSessionLocked: Bool {
+        HostRuntime.isSessionLocked
+    }
+
+    /// Unlocks the session the app's windows in the session lock layer
+    /// locked, and closes them, once whoever is there has shown who they
+    /// are. Nothing else unlocks it.
+    public static func unlockSession() {
+        screenWindows.removeAll { $0.description.layer?.layer == .sessionLock }
+        HostRuntime.unlockSession()
+    }
+
     /// Whether a menu bar outside the app's windows shows the app's menus:
     /// the system's on macOS, and on Linux a global menu bar, where the
     /// compositor ties windows to their menus or a menu bar owns
@@ -268,6 +288,7 @@ extension HostLayerSurface {
         case .bottom: .bottom
         case .top: .top
         case .overlay: .overlay
+        case .sessionLock: .sessionLock
         }
         let keyboard: KeyboardInteractivity = switch placement.keyboardInteractivity {
         case .none: .none

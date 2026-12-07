@@ -69,6 +69,41 @@ swiftc -emit-library -emit-module -parse-as-library -swift-version 6 -O \
   $(xcc sdl3) $(pkg-config --libs-only-L sdl3) \
   "$work/SDL/Sources/SDL3"/*.swift
 
+# Compiles a Swift module into a shared library and its module. The
+# library has the module's name, or the one in `library`.
+swift_library() { # swift_library <module> <source directory> [<swiftc argument>...]
+  module=$1
+  sources=$2
+  shift 2
+  name=${library:-$module}
+  # The sources go in a response file, quoted: some are in directories
+  # with spaces in their names.
+  mkdir -p "$work/sources"
+  find "$sources" -name '*.swift' | sort | sed 's/.*/"&"/' > "$work/sources/$module.txt"
+  swiftc -emit-library -emit-module -parse-as-library -O \
+    -module-name "$module" -module-link-name "$name" \
+    -emit-module-path "$out/$module.swiftmodule" \
+    -o "$out/lib$name.$suffix" \
+    -I "$out" -L "$out" \
+    "$@" \
+    "@$work/sources/$module.txt"
+}
+
+# MARK: ArgumentParser
+
+# apple/swift-argument-parser, which `CacaoDemo` reads its command line
+# with, at the version SwiftPM resolves. Its sources are compiled directly,
+# as SDL's are. The libraries have names of their own: swift.org's
+# toolchains for macOS come with an ArgumentParser of theirs, older and not
+# for apps to use, which the linker would find first under the usual names.
+# Importing the module links the library, so nothing has to name it.
+[ -d "$work/swift-argument-parser" ] || git -c advice.detachedHead=false clone --depth 1 --branch 1.8.2 https://github.com/apple/swift-argument-parser.git "$work/swift-argument-parser"
+library=CacaoArgumentParserToolInfo swift_library ArgumentParserToolInfo "$work/swift-argument-parser/Sources/ArgumentParserToolInfo" \
+  -swift-version 6
+library=CacaoArgumentParser swift_library ArgumentParser "$work/swift-argument-parser/Sources/ArgumentParser" \
+  -swift-version 6 \
+  -lCacaoArgumentParserToolInfo
+
 # MARK: D-Bus
 
 # On Linux, PureSwift/DBus, which `CacaoDBus` imports. It and the libraries
@@ -88,21 +123,6 @@ c_module() { # c_module <module> <source directory>
   for source in "$2"/*.c; do
     clang -c -fPIC -O2 -I "$2/include" -o "$work/objects/$1-$(basename "$source" .c).o" "$source"
   done
-}
-
-# Compiles a Swift module into a shared library and its module.
-swift_library() { # swift_library <module> <source directory> [<swiftc argument>...]
-  module=$1
-  sources=$2
-  shift 2
-  # shellcheck disable=SC2046
-  swiftc -emit-library -emit-module -parse-as-library -O \
-    -module-name "$module" -module-link-name "$module" \
-    -emit-module-path "$out/$module.swiftmodule" \
-    -o "$out/lib$module.$suffix" \
-    -I "$out" -L "$out" \
-    "$@" \
-    $(find "$sources" -name '*.swift' | sort)
 }
 
 [ -d "$work/DBus" ] || git -c advice.detachedHead=false clone --depth 1 --branch 0.3.1 https://github.com/PureSwift/DBus.git "$work/DBus"

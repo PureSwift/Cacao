@@ -29,6 +29,16 @@ public enum WindowLayer: Hashable, Sendable {
 
     /// Above everything, full-screen windows included.
     case overlay
+
+    /// Over everything, with the session locked: for a lock screen.
+    ///
+    /// The session is locked when the first of the windows opens, where
+    /// the system has such a lock: on Wayland compositors with
+    /// `ext-session-lock`. Each window covers its screen, whatever the
+    /// edges and margins, and has the keyboard; with a window on every
+    /// screen, nothing else of the session shows. Closing the windows
+    /// doesn't unlock, nor does the app exiting: only unlocking does.
+    case sessionLock
 }
 
 /// Whether a window in a layer of the screen takes keyboard focus.
