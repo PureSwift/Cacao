@@ -450,16 +450,31 @@ extension SettingsLink where Label == Text {
 
 // MARK: - Menu bar extras
 
-/// A menu bar extra, as a host shows it: an icon or title in the system's
-/// status area, with a menu of its content's buttons.
+/// A menu bar extra, as a host shows it: an icon, a title or a label of its
+/// own in the system's status area, with a menu of its content's buttons or
+/// a window of its content.
 package struct StatusItemDescription {
 
     package var title: String
 
     package var systemImage: String?
 
-    /// The menu's items, as views.
+    /// What the status area shows, if not the symbol or the title.
+    package var label: AnyView?
+
+    /// The menu's items, or the window's content, as views.
     package var content: AnyView
+
+    /// Whether the content shows as a menu or in a window.
+    package var style: MenuBarExtraStyleKind = MenuBarExtraStyleKind(.menu)
+
+    /// The window's size, if the scene set one.
+    package var windowSize: CGSize?
+
+    /// The window the content shows in, with no decorations.
+    package var window: WindowDescription {
+        WindowDescription(title: title, id: nil, defaultSize: windowSize, rootView: content, windowStyle: WindowStyleKind(.plain))
+    }
 }
 
 /// Status items scenes add, collected while finding their windows.
@@ -474,6 +489,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene, PrimitiveScene {
 
     internal let systemImage: String?
 
+    internal let label: Label?
+
     internal let content: Content
 
     public typealias Body = Never
@@ -481,8 +498,41 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene, PrimitiveScene {
     public var body: Never { fatalError("MenuBarExtra is a primitive scene") }
 
     func windows(modifiers: SceneModifiers) -> [WindowDescription] {
-        collectedStatusItems.append(StatusItemDescription(title: title, systemImage: systemImage, content: AnyView(content)))
+        collectedStatusItems.append(StatusItemDescription(
+            title: title,
+            systemImage: systemImage,
+            label: label.map { AnyView($0) },
+            content: AnyView(content),
+            style: modifiers.menuBarExtraStyle ?? MenuBarExtraStyleKind(.menu),
+            windowSize: modifiers.defaultSize
+        ))
         return []
+    }
+}
+
+extension MenuBarExtra {
+
+    /// Creates a menu bar extra with a label of its own: drawn in the menu
+    /// bar as wide as it is, where the desktop's menu bar shows apps' own
+    /// drawings; elsewhere the system tray shows the app's icon.
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.title = ""
+        self.systemImage = nil
+        self.label = label()
+        self.content = content()
+    }
+
+    public init(isInserted: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.init(content: content, label: label)
+    }
+}
+
+extension Scene {
+
+    /// Sets how menu bar extras in this scene show their content.
+    public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> some Scene {
+        let kind = style._kind
+        return _SceneModifierContent(content: self) { $0.menuBarExtraStyle = kind }
     }
 }
 
@@ -491,6 +541,7 @@ extension MenuBarExtra where Label == Text {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         self.title = titleKey.key
         self.systemImage = nil
+        self.label = nil
         self.content = content()
     }
 
@@ -498,6 +549,7 @@ extension MenuBarExtra where Label == Text {
     public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
         self.title = String(title)
         self.systemImage = nil
+        self.label = nil
         self.content = content()
     }
 
@@ -511,6 +563,7 @@ extension MenuBarExtra where Label == Cacao.Label<Text, Image> {
     public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content) {
         self.title = titleKey.key
         self.systemImage = systemImage
+        self.label = nil
         self.content = content()
     }
 
@@ -518,6 +571,7 @@ extension MenuBarExtra where Label == Cacao.Label<Text, Image> {
     public init<S: StringProtocol>(_ title: S, systemImage: String, @ViewBuilder content: () -> Content) {
         self.title = String(title)
         self.systemImage = systemImage
+        self.label = nil
         self.content = content()
     }
 
