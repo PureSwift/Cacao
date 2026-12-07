@@ -128,6 +128,40 @@ public enum HostRuntime {
         #endif
     }
 
+    /// Whether a window in the session lock layer locks the session:
+    /// false where the system has no such lock, and the window opens as a
+    /// window, locking nothing.
+    public static var canLockSession: Bool {
+        #if os(Linux)
+        return WaylandSessionLock.current != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Whether the session is locked, with this app its lock screen, as of
+    /// the last time the loop woke. The system answers a little after the
+    /// first lock window opens.
+    public static var isSessionLocked: Bool {
+        #if os(Linux)
+        return WaylandSessionLock.isLocked
+        #else
+        return false
+        #endif
+    }
+
+    /// Unlocks the session this app's windows in the session lock layer
+    /// locked, and closes them. Nothing else unlocks it: not closing the
+    /// windows, nor the app exiting.
+    public static func unlockSession() {
+        #if os(Linux)
+        WaylandSessionLock.unlock()
+        #endif
+        for window in windows where window.isSessionLock {
+            close(window)
+        }
+    }
+
     /// Opens a window showing the scene `makeScene` returns for it: among
     /// the other windows, or in a layer of the screen if `layer` is given
     /// and the system has layers. With `decorations` of `.none`, the
@@ -287,6 +321,7 @@ public enum HostRuntime {
                 defer {
                     WaylandPopups.stop()
                     WaylandLayerShell.stop()
+                    WaylandSessionLock.stop()
                     WaylandAppMenu.stop()
                 }
                 #endif
@@ -342,8 +377,10 @@ public enum HostRuntime {
             #if os(Linux)
             WaylandGestures.dispatch()
             WaylandLayerShell.dispatch()
+            WaylandSessionLock.dispatch()
             WaylandPopups.dispatch()
-            // Windows in a layer the compositor took away.
+            // Windows in a layer the compositor took away, and a lock
+            // screen's when the lock was refused.
             for window in windows where window.isLayerClosed {
                 close(window)
             }
