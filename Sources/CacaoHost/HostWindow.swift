@@ -146,6 +146,9 @@ public final class HostWindow {
 
     /// The window's tie to the app's menu, through the compositor.
     private var windowMenu: WaylandWindowMenu?
+
+    /// The window's place under a status item.
+    private var statusItemWindow: WaylandStatusItemWindow?
     #endif
 
     /// Whether the window is tied to the app's menu: windows among the
@@ -393,6 +396,28 @@ public final class HostWindow {
         #endif
     }
 
+    /// Makes this the window that opens under one of the app's status items
+    /// in the menu bar: where the desktop places such windows, it goes under
+    /// the item's rectangle, which is in points from the top left of the
+    /// screens, as the menu bar gives it with a click. `onDismiss` hears a
+    /// click somewhere else. Returns whether the desktop places it;
+    /// otherwise the window opens where any other does.
+    @discardableResult
+    public func anchor(underStatusItem frame: CGRect, onDismiss: @escaping () -> Void = { }) -> Bool {
+        #if os(Linux)
+        if let statusItemWindow {
+            statusItemWindow.onDismiss = onDismiss
+            statusItemWindow.setAnchor(frame)
+            return true
+        }
+        guard let surface = waylandSurface else { return false }
+        statusItemWindow = WaylandStatusItemWindow(surface: surface, anchor: frame, onDismiss: onDismiss)
+        return statusItemWindow != nil
+        #else
+        return false
+        #endif
+    }
+
     /// Brings the window to the front.
     public func raise() {
         window.raise()
@@ -422,6 +447,8 @@ public final class HostWindow {
         waylandPopup = nil
         windowMenu?.destroy()
         windowMenu = nil
+        statusItemWindow?.destroy()
+        statusItemWindow = nil
         #endif
         // The renderer and the window are destroyed with this object, which
         // the host has let go of.
