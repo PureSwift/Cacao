@@ -4,7 +4,8 @@
 //
 //  What Cacao asks of a Wayland compositor that SDL doesn't: touchpad pinch
 //  gestures with their rotation, layer-shell surfaces, for panels and docks
-//  anchored to the edges of a screen, popups as surfaces of their own, and
+//  anchored to the edges of a screen, a lock screen's surfaces, popups as
+//  surfaces of their own, and
 //  the KDE appmenu protocol, which ties a window to its menu on D-Bus. Linux
 //  only; elsewhere these do nothing.
 //
@@ -146,6 +147,76 @@ void cacao_wayland_layer_shell_destroy(CacaoWaylandLayerShell *shell);
 /// Makes a layer surface the parent of a popup (a `struct xdg_popup *` made
 /// with no parent), before the popup's surface is first committed.
 void cacao_wayland_layer_surface_attach_popup(CacaoWaylandLayerSurface *surface, void *xdg_popup);
+
+// MARK: - Session lock
+
+/// Where a lock on the session stands.
+typedef enum CacaoSessionLockState {
+    /// Not asked for, or unlocked since.
+    CacaoSessionLockStateUnlocked = 0,
+    /// Asked for; the compositor hasn't answered.
+    CacaoSessionLockStateWaiting = 1,
+    /// The session is locked, and this is its lock screen.
+    CacaoSessionLockStateLocked = 2,
+    /// The compositor refused, as when there's a lock screen already, or
+    /// took the lock away.
+    CacaoSessionLockStateFinished = 3
+} CacaoSessionLockState;
+
+/// The compositor gave a lock surface its size, in surface coordinates:
+/// its screen's.
+typedef void (*CacaoLockConfigureCallback)(void *context, uint32_t width, uint32_t height);
+
+typedef struct CacaoWaylandSessionLock CacaoWaylandSessionLock;
+
+typedef struct CacaoWaylandLockSurface CacaoWaylandLockSurface;
+
+/// Binds `ext-session-lock` on a Wayland display (a `struct wl_display *`),
+/// with an event queue of its own, without locking yet. Returns NULL if
+/// the compositor has no session lock.
+CacaoWaylandSessionLock *cacao_wayland_session_lock_create(void *display);
+
+/// How many screens the compositor has, as of the last dispatch.
+uint32_t cacao_wayland_session_lock_output_count(CacaoWaylandSessionLock *lock);
+
+/// A screen's number, the same as the layer shell's for it.
+uint32_t cacao_wayland_session_lock_output_at(CacaoWaylandSessionLock *lock, uint32_t index);
+
+/// Asks the compositor to lock the session. It answers later, by the
+/// state; surfaces can be made meanwhile.
+void cacao_wayland_session_lock_lock(CacaoWaylandSessionLock *lock);
+
+/// As of the last dispatch.
+CacaoSessionLockState cacao_wayland_session_lock_state(CacaoWaylandSessionLock *lock);
+
+/// Unlocks the session, and waits until the compositor has heard. Destroy
+/// the lock's surfaces after. The session can be locked again.
+void cacao_wayland_session_lock_unlock(CacaoWaylandSessionLock *lock);
+
+/// Gives a surface with no role yet (a `struct wl_surface *`) the lock
+/// screen's role on a screen, or on the first for 0, and waits for the
+/// compositor's size for it, which it calls back with before returning.
+/// The surface must have no buffer attached until then, and be that size
+/// from then. Returns NULL if the lock wasn't asked for or was refused, or
+/// the screen has gone.
+CacaoWaylandLockSurface *cacao_wayland_lock_surface_create(
+    CacaoWaylandSessionLock *lock,
+    void *surface,
+    uint32_t output,
+    CacaoLockConfigureCallback configure,
+    void *context);
+
+/// Calls back for the configure events the display has read, for every
+/// surface of the lock, and takes the compositor's answer to the lock.
+void cacao_wayland_session_lock_dispatch(CacaoWaylandSessionLock *lock);
+
+/// Removes the lock screen's role. The surface itself belongs to its
+/// creator.
+void cacao_wayland_lock_surface_destroy(CacaoWaylandLockSurface *surface);
+
+/// Destroy the lock's surfaces first. A session still locked stays locked:
+/// only unlocking unlocks it.
+void cacao_wayland_session_lock_destroy(CacaoWaylandSessionLock *lock);
 
 // MARK: - Popups
 
