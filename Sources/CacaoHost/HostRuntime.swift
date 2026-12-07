@@ -117,6 +117,17 @@ public enum HostRuntime {
         windows.first(where: \.isKey)
     }
 
+    /// The screens a window can be put in a layer of, in the order they
+    /// came, as of the last time the loop woke. Empty where the system has
+    /// no layers, and a window for a layer opens as a window.
+    public static var layerScreens: [HostScreenID] {
+        #if os(Linux)
+        return WaylandLayerShell.screens
+        #else
+        return []
+        #endif
+    }
+
     /// Opens a window showing the scene `makeScene` returns for it: among
     /// the other windows, or in a layer of the screen if `layer` is given
     /// and the system has layers. With `decorations` of `.none`, the
@@ -286,6 +297,7 @@ public enum HostRuntime {
                 }
                 #if os(Linux)
                 WaylandGestures.start()
+                WaylandPopups.start()
                 defer { WaylandGestures.stop() }
                 #endif
                 runLoop()
