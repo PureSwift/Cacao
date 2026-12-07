@@ -1,7 +1,8 @@
 # Touchpad pinch rotations from Wayland compositors, which SDL doesn't
 # report, layer-shell surfaces for panels and docks, a lock screen's
-# surfaces, popups as surfaces of their own, and the KDE appmenu protocol,
-# which ties windows to their menus. Linux only.
+# surfaces, popups as surfaces of their own, the KDE appmenu protocol,
+# which ties windows to their menus, and the Cacao desktop's own, which
+# opens a window under a status item. Linux only.
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
@@ -11,7 +12,8 @@ add_library(CacaoWayland
   gestures.c
   layer_shell.c
   popup.c
-  session_lock.c)
+  session_lock.c
+  status_item.c)
 
 target_include_directories(CacaoWayland
   PUBLIC
