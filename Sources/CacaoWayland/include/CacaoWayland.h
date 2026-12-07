@@ -362,8 +362,8 @@ CacaoWaylandStatusItemManager *cacao_wayland_status_item_manager_create(void *di
 
 /// Makes a window, by its surface (a `struct wl_surface *`), the one that
 /// opens under a status item: the compositor places it under the item's
-/// rectangle, which is in points from the top left of the screens, as the
-/// menu bar gives it with a click. Best asked before the window is shown.
+/// rectangle, which is in points from the top left of the item's screen,
+/// as the menu bar gives it with a click. Best asked before the window is shown.
 CacaoWaylandStatusItemWindow *cacao_wayland_status_item_window_create(CacaoWaylandStatusItemManager *manager, void *surface,
                                                                       int32_t x, int32_t y, int32_t width, int32_t height,
                                                                       CacaoWaylandStatusItemDismissed dismissed, void *context);
