@@ -84,6 +84,9 @@ package struct WindowLayerPlacement: Hashable, Sendable {
     package var namespace: String
 
     package var screens: WindowLayerScreens = .one
+
+    /// Whether the windows cover what's behind them.
+    package var isOpaque: Bool = true
 }
 
 extension Scene {
@@ -118,6 +121,12 @@ extension Scene {
     ///     compositor's rules.
     ///   - screens: Whether there's one window, on the screen the system
     ///     chooses, or one on every screen.
+    ///   - isOpaque: Whether the windows cover what's behind them. A
+    ///     window that isn't opaque has no background of its own: what's
+    ///     behind it shows wherever its views draw nothing, and through
+    ///     what they draw in a translucent color, as for a dock the
+    ///     compositor blurs the desktop behind. Systems without layers
+    ///     open the windows opaque.
     public func windowLayer(
         _ layer: WindowLayer,
         edges: Edge.Set,
@@ -125,7 +134,8 @@ extension Scene {
         margins: EdgeInsets = EdgeInsets(),
         keyboardInteractivity: WindowLayerKeyboardInteractivity = .onDemand,
         namespace: String = "",
-        screens: WindowLayerScreens = .one
+        screens: WindowLayerScreens = .one,
+        isOpaque: Bool = true
     ) -> some Scene {
         let placement = WindowLayerPlacement(
             layer: layer,
@@ -134,7 +144,8 @@ extension Scene {
             margins: margins,
             keyboardInteractivity: keyboardInteractivity,
             namespace: namespace,
-            screens: screens
+            screens: screens,
+            isOpaque: isOpaque
         )
         return _SceneModifierContent(content: self) { $0.layer = placement }
     }
