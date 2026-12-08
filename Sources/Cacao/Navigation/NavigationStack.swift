@@ -997,6 +997,12 @@ extension View {
         return modifier(_ScreenModifier { screen, node in
             // Its items' actions may change with every update.
             screen.toolbars[node.id] = toolbar
+            // The items leave the bar with the view that set them.
+            let id = node.id
+            node.tearDownActions["toolbar"] = { [weak screen] in
+                guard let screen, screen.toolbars.removeValue(forKey: id) != nil else { return }
+                screen.barNeedsUpdate()
+            }
             return true
         })
     }

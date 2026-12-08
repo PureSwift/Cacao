@@ -50,6 +50,11 @@ internal final class ViewNode {
     /// Storage of dynamic properties such as `@State`, by property label.
     var dynamicStorage: [String: AnyObject] = [:]
 
+    /// What to undo when the node leaves the graph, by what set it: for
+    /// what a view registers outside its own node, as a toolbar is with
+    /// its screen.
+    var tearDownActions: [String: () -> Void] = [:]
+
     /// Whether the node must be resolved again.
     private(set) var isDirty = false
 
@@ -353,6 +358,10 @@ internal final class ViewNode {
             child.tearDown()
         }
         graph.nodeDidDisappear(self)
+        for action in tearDownActions.values {
+            action()
+        }
+        tearDownActions = [:]
         children = []
         dynamicStorage = [:]
         parent = nil
