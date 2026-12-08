@@ -80,6 +80,11 @@ public struct HostLayerSurface: Equatable, Sendable {
     /// or nil for the screen the system chooses.
     public var screen: HostScreenID?
 
+    /// Whether the surface covers what's behind it. One that isn't is
+    /// cleared to nothing before its content is drawn, so the screen
+    /// behind shows where the content doesn't cover it.
+    public var isOpaque: Bool
+
     public init(
         layer: Layer,
         edges: Edges,
@@ -87,7 +92,8 @@ public struct HostLayerSurface: Equatable, Sendable {
         margins: HostInsets = HostInsets(),
         keyboardInteractivity: KeyboardInteractivity = .onDemand,
         namespace: String = "",
-        screen: HostScreenID? = nil
+        screen: HostScreenID? = nil,
+        isOpaque: Bool = true
     ) {
         self.layer = layer
         self.edges = edges
@@ -96,6 +102,7 @@ public struct HostLayerSurface: Equatable, Sendable {
         self.keyboardInteractivity = keyboardInteractivity
         self.namespace = namespace
         self.screen = screen
+        self.isOpaque = isOpaque
     }
 
     /// The size to ask the compositor for: 0 along an axis anchored at both
