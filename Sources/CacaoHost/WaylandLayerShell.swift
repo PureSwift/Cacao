@@ -74,6 +74,11 @@ enum WaylandLayerShell {
                 try properties.setBoolean("SDL.window.create.high_pixel_density", true)
                 // A surface with no role, which this gives the layer role.
                 try properties.setBoolean("SDL.window.create.wayland.surface_role_custom", true)
+                // Without this SDL tells the compositor the whole surface
+                // is opaque, and nothing behind it would be drawn.
+                if !options.isOpaque {
+                    try properties.setBoolean("SDL.window.create.transparent", true)
+                }
                 // Made for the renderer from the start: SDL recreates a
                 // window to suit a renderer, which would lose the role.
                 if let api = renderingAPI {

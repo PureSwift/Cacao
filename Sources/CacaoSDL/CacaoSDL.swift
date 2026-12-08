@@ -306,7 +306,8 @@ extension HostLayerSurface {
                 right: placement.margins.trailing
             ),
             keyboardInteractivity: keyboard,
-            namespace: placement.namespace
+            namespace: placement.namespace,
+            isOpaque: placement.isOpaque
         )
     }
 }
