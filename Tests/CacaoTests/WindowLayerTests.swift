@@ -23,7 +23,8 @@ struct LayeredApp: App {
             exclusiveZone: 28,
             margins: EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4),
             keyboardInteractivity: .none,
-            namespace: "menubar"
+            namespace: "menubar",
+            isOpaque: false
         )
         Window("Desktop", id: "desktop") {
             Text("Desktop")
@@ -51,6 +52,8 @@ struct LayeredApp: App {
         #expect(bar.keyboardInteractivity == .none)
         #expect(bar.namespace == "menubar")
         #expect(bar.screens == .one)
+        // Seen through, as asked; a window is opaque unless it is.
+        #expect(!bar.isOpaque)
         #expect(windows[0].defaultSize == CGSize(width: 800, height: 28))
 
         // The modifier nearest the scene wins.
@@ -58,6 +61,7 @@ struct LayeredApp: App {
         #expect(desktop.layer == .background)
         #expect(desktop.edges == .all)
         #expect(desktop.exclusiveZone == -1)
+        #expect(desktop.isOpaque)
         #expect(desktop.keyboardInteractivity == .onDemand)
         #expect(desktop.namespace == "")
         #expect(desktop.screens == .all)
