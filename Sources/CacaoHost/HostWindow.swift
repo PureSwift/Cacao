@@ -155,6 +155,10 @@ public final class HostWindow {
     /// others are, and those in layers or never shown aren't.
     private let showsAppMenu: Bool
 
+    /// Whether what's behind the window shows through it: a window in a
+    /// layer that was asked not to be opaque.
+    private var isSeenThrough = false
+
     /// Whether the window is in a layer of the screen, such as a panel or
     /// dock, rather than among the windows.
     public var isInLayer: Bool {
@@ -258,6 +262,8 @@ public final class HostWindow {
         self.textMeasurement = textEngine
         self.compositor = Compositor(backend: backend, textEngine: textEngine)
         self.showsAppMenu = !isInLayer && !isHidden
+        // Only a surface in a layer was made to be seen through.
+        self.isSeenThrough = isInLayer && layer?.isOpaque == false
         #if os(macOS)
         installRotationMonitor()
         #endif
@@ -699,7 +705,10 @@ public final class HostWindow {
                 width: Int32(frame.width), height: Int32(frame.height)
             ))
         }
-        compositor.backgroundColor = state.backgroundColor
+        // A window that's seen through has no background but its views'.
+        compositor.backgroundColor = isSeenThrough
+            ? ResolvedColor(red: 0, green: 0, blue: 0, opacity: 0)
+            : state.backgroundColor
         shown = state
     }
 
