@@ -137,6 +137,30 @@ import Testing
         #expect(log.events == ["up", "key a"])
     }
 
+    @Test func keyPressOnATextFieldComesBeforeIt() {
+        let log = GestureLog()
+        let text = Box("ab")
+        let graph = layout(
+            VStack {
+                TextField("Search", text: text.binding)
+                    .onKeyPress(.downArrow) { log.log("field down"); return .handled }
+                    .frame(width: 200)
+                    .probe("field")
+            }
+            // Around the field: the field moves its caret first.
+            .onKeyPress(keys: [.upArrow, .leftArrow]) { press in log.log("stack \(press.key == .upArrow ? "up" : "left")"); return .handled },
+            width: 300, height: 100
+        )
+        graph.tap("field")
+        graph.press(.down)
+        graph.press(.up)
+        graph.press(.left)
+        // The field took up and left: the handler around it saw neither.
+        #expect(log.events == ["field down"])
+        graph.type("c")
+        #expect(text.value == "cab", "up moved the caret to the start")
+    }
+
     @Test func preferredColorSchemeReachesTheGraph() {
         let graph = layout(Text("Dark").preferredColorScheme(.dark))
         #expect(graph.preferredColorScheme == .dark)

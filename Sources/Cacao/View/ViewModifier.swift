@@ -82,6 +82,11 @@ extension ModifiedContent: View where Content: View, Modifier: ViewModifier {
     public typealias Body = Never
 }
 
+/// Marks a view with a modifier, as part of the view it modifies.
+internal protocol _ModifiedContentMarker { }
+
+extension ModifiedContent: _ModifiedContentMarker { }
+
 extension ModifiedContent: PrimitiveView where Content: View, Modifier: ViewModifier {
 
     func resolve(in context: ResolveContext) -> Resolution {
