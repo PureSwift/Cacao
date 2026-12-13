@@ -178,15 +178,25 @@ extension ViewGraph {
         return nodes
     }
 
-    /// Delivers a key: first to the focused view, then Tab moves focus and
-    /// Escape dismisses popups or clears focus.
+    /// Delivers a key: first to the focused view's own key-press handlers,
+    /// then to the view, then to handlers around it, then Tab moves focus
+    /// and Escape dismisses popups or clears focus.
     @discardableResult
     package func keyDown(_ key: KeyCode, modifiers: KeyModifiers = []) -> Bool {
-        if let node = focusedNode, node.isAttached, let target = node.attributes.focus,
-           target.keyDown(key, modifiers) {
-            return true
-        }
-        if handleKeyPress(key, modifiers: modifiers) {
+        if let node = focusedNode, node.isAttached {
+            // As SwiftUI's: a handler on a text field has the key before
+            // the field does, so a search field's arrows can pick a result.
+            let own = ownNodes(of: node)
+            if deliverKeyPress(key, modifiers: modifiers, to: own) {
+                return true
+            }
+            if let target = node.attributes.focus, target.keyDown(key, modifiers) {
+                return true
+            }
+            if handleKeyPress(key, modifiers: modifiers, from: own.last?.parent) {
+                return true
+            }
+        } else if handleKeyPress(key, modifiers: modifiers) {
             return true
         }
         switch key {
