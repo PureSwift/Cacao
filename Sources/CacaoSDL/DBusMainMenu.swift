@@ -295,10 +295,7 @@ enum DBusMainMenu {
 
     /// The app's name, for its menu.
     private static var appName: String {
-        if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, !name.isEmpty {
-            return name
-        }
-        return ProcessInfo.processInfo.processName
+        AppName.current
     }
 
     /// Makes items, with identifiers that stay with them.
