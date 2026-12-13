@@ -533,26 +533,53 @@ internal struct _FocusEnvironmentModifier: ViewModifier, PrimitiveViewModifier {
 
 extension ViewGraph {
 
-    /// Delivers a key to key-press handlers around the focused view, then to
-    /// keyboard shortcuts. Returns whether one handled it.
-    func handleKeyPress(_ key: KeyCode, modifiers: KeyModifiers) -> Bool {
+    /// The focused view and the modifiers on it: the nodes from it up
+    /// through the custom views it's the body of and the modifiers applied
+    /// to them, to the first container, such as a stack, even of one view.
+    func ownNodes(of node: ViewNode) -> [ViewNode] {
+        var nodes = [node]
+        while let parent = nodes[nodes.count - 1].parent, parent.children.count == 1,
+              parent.view is any _ModifiedContentMarker || !(parent.view is any PrimitiveView) {
+            nodes.append(parent)
+        }
+        return nodes
+    }
+
+    /// Delivers a key to the key-press handlers of some nodes, in order.
+    /// Returns whether one handled it.
+    func deliverKeyPress(_ key: KeyCode, modifiers: KeyModifiers, to nodes: some Sequence<ViewNode>) -> Bool {
         let equivalent = KeyEquivalent(key)
-        let eventModifiers = EventModifiers(modifiers)
         let characters: String
         if case let .character(character) = key {
             characters = String(character)
         } else {
             characters = String(equivalent.character)
         }
-        let press = KeyPress(phase: .down, key: equivalent, characters: characters, modifiers: eventModifiers)
-        var node = focusedNode?.isAttached == true ? focusedNode : nil
-        while let current = node {
-            for handler in current.attributes.keyPress where handler.phases.contains(.down) {
+        let press = KeyPress(phase: .down, key: equivalent, characters: characters, modifiers: EventModifiers(modifiers))
+        for node in nodes {
+            for handler in node.attributes.keyPress where handler.phases.contains(.down) {
                 if handler.keys.map({ $0.contains(equivalent) }) ?? true, handler.action(press) == .handled {
                     return true
                 }
             }
+        }
+        return false
+    }
+
+    /// Delivers a key to key-press handlers from a node out, the focused
+    /// view by default, then to keyboard shortcuts. Returns whether one
+    /// handled it.
+    func handleKeyPress(_ key: KeyCode, modifiers: KeyModifiers, from start: ViewNode?? = nil) -> Bool {
+        let equivalent = KeyEquivalent(key)
+        let eventModifiers = EventModifiers(modifiers)
+        var ancestors: [ViewNode] = []
+        var node = start ?? (focusedNode?.isAttached == true ? focusedNode : nil)
+        while let current = node {
+            ancestors.append(current)
             node = current.parent
+        }
+        if deliverKeyPress(key, modifiers: modifiers, to: ancestors) {
+            return true
         }
         // A shortcut presses the first control it's on.
         var target: ViewNode?
