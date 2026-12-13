@@ -282,7 +282,7 @@ public struct WindowGroup<Content: View>: Scene, PrimitiveScene {
 
     func windows(modifiers: SceneModifiers) -> [WindowDescription] {
         [WindowDescription(
-            title: title ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? ProcessInfo.processInfo.processName,
+            title: title ?? AppName.current,
             id: id,
             defaultSize: modifiers.defaultSize,
             rootView: AnyView(content),
