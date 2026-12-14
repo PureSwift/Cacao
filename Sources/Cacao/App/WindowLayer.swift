@@ -14,8 +14,10 @@ import Foundation
 /// of among the other windows: for menu bars, docks, panels and desktops.
 ///
 /// On Wayland compositors with the layer shell, such as sway, the window
-/// becomes a layer surface anchored to edges of the screen. Other systems
-/// open it as an ordinary window.
+/// becomes a layer surface anchored to edges of the screen. On X11 it's a
+/// dock (or a desktop) that the window manager keeps above (or below) the
+/// other windows, placed at the edges and keeping its strip of the screen.
+/// Other systems open it as an ordinary window.
 public enum WindowLayer: Hashable, Sendable {
 
     /// Below everything, as for a desktop's wallpaper and icons.
@@ -106,6 +108,7 @@ extension Scene {
     /// .windowLayer(.top, edges: [.top, .leading, .trailing], exclusiveZone: 28)
     /// ```
     ///
+    /// On X11 the windows are docks that window managers keep in the layer.
     /// Systems without layers open the windows as ordinary windows.
     ///
     /// - Parameters:
