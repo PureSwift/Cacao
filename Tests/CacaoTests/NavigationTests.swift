@@ -409,6 +409,46 @@ extension ViewGraph {
         #expect(!graph.texts.contains("In the sheet"))
     }
 
+    @Test func buttonsInASheetLeaveItOpen() {
+        struct Sheet: View {
+            @State var count = 0
+            @State var isAsking = false
+            var body: some View {
+                VStack {
+                    Text("Count \(count)")
+                    Button("Add") { count += 1 }
+                    Button("Ask") { isAsking = true }
+                }
+                .alert("Sure?", isPresented: $isAsking) {
+                    Button("Yes") { count += 10 }
+                }
+            }
+        }
+        struct Root: View {
+            @State var isPresented = false
+            var body: some View {
+                Button("Show") { isPresented = true }
+                    .sheet(isPresented: $isPresented) { Sheet() }
+            }
+        }
+        let graph = layout(Root(), width: 600, height: 600)
+        graph.tapText("Show")
+        graph.settle()
+        graph.tapText("Add")
+        graph.settle()
+        graph.tapText("Add")
+        graph.finish()
+        #expect(graph.texts.contains("Count 2"))
+        // A dialog over the sheet closes alone.
+        graph.tapText("Ask")
+        graph.settle()
+        #expect(graph.texts.contains("Sure?"))
+        graph.tapText("Yes")
+        graph.finish()
+        #expect(!graph.texts.contains("Sure?"))
+        #expect(graph.texts.contains("Count 12"))
+    }
+
     @Test func alertActionsRunAndDismiss() {
         final class Log { var events: [String] = [] }
         struct Root: View {
