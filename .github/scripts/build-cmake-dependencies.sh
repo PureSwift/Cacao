@@ -28,7 +28,7 @@ silica=${SILICA_DIR:-$work/Silica}
 if [ ! -d "$silica" ]; then
   # The release Package.swift asks for, so a later change to Silica's
   # helper doesn't reach this build unasked.
-  git -c advice.detachedHead=false clone --depth 1 --branch 3.1.0 https://github.com/PureSwift/Silica.git "$silica"
+  git -c advice.detachedHead=false clone --depth 1 --branch 3.1.1 https://github.com/PureSwift/Silica.git "$silica"
 fi
 
 flags="-I $out -L $out"
