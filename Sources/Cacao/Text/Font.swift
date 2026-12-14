@@ -18,6 +18,7 @@ public struct Font: Hashable, Sendable {
         case textStyle(TextStyle, design: Design?, weight: Weight?)
         case system(size: CGFloat, weight: Weight?, design: Design?)
         case custom(name: String, size: CGFloat)
+        case file(FontFile, size: CGFloat)
     }
 
     internal var provider: Provider
@@ -90,6 +91,17 @@ public struct Font: Hashable, Sendable {
         Font(provider: .custom(name: name, size: fixedSize))
     }
 
+    /// A face of a font file, which needn't be installed, at `size`: the
+    /// face at `index` of a collection (`.ttc`), or the file's only face
+    /// at 0. Characters the face lacks are drawn as its missing glyph,
+    /// rather than in another font. Its weight and style are the face's
+    /// own, so `bold()`, `italic()` and `weight(_:)` don't change it.
+    ///
+    /// Where the file can't be read, the system font is drawn instead.
+    public static func custom(file: URL, index: Int = 0, size: CGFloat) -> Font {
+        Font(provider: .file(FontFile(path: file.path, index: index), size: size))
+    }
+
     // MARK: Modifiers
 
     /// Sets the weight of the font.
@@ -126,7 +138,7 @@ public struct Font: Hashable, Sendable {
             font.provider = .textStyle(style, design: .monospaced, weight: weight)
         case let .system(size, weight, _):
             font.provider = .system(size: size, weight: weight, design: .monospaced)
-        case .custom:
+        case .custom, .file:
             break
         }
         return font
@@ -200,6 +212,7 @@ extension Font {
     /// The concrete font at the default text size.
     package func resolve() -> Resolved {
         let name: String?
+        var file: FontFile?
         let size: CGFloat
         var weight: Weight
         let design: Design
@@ -219,12 +232,19 @@ extension Font {
             size = customSize
             weight = .regular
             design = .default
+        case let .file(fontFile, fileSize):
+            name = nil
+            file = fontFile
+            size = fileSize
+            weight = .regular
+            design = .default
         }
         if let override = self.weight {
             weight = override
         }
         return Resolved(
             name: name,
+            file: file,
             size: size,
             weight: weight.value,
             design: design,
