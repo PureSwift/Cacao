@@ -101,12 +101,17 @@ internal struct _GraphRoot: View, PrimitiveView {
                     .transition(.opacity)
             ))
             var environment = presentation.environment ?? context.environment
-            // A choice in a menu closes it, and the menus it opened from.
-            environment.dismissPopup = DismissAction { [weak graph] in
+            environment.dismiss = DismissAction { [weak graph] in
                 guard let graph else { return }
                 graph.dismissPresentation(graph.rootMenuID(of: id))
             }
-            environment.dismiss = environment.dismissPopup!
+            // A choice in a menu closes it, and the menus it opened from, as
+            // a dialog's buttons close it. A sheet stays until it's dismissed.
+            if case .sheet = presentation.style {
+                environment.dismissPopup = nil
+            } else {
+                environment.dismissPopup = environment.dismiss
+            }
             environment.dismissPopupsAbove = DismissAction { [weak graph] in graph?.dismissPresentations(after: id) }
             environment.menuItemHovered = DismissAction { [weak graph] in graph?.menuItemHovered() }
             children.append(ChildView(
@@ -351,7 +356,8 @@ private struct DismissKey: EnvironmentKey {
 extension EnvironmentValues {
 
     /// Dismisses the popup or dialog the view is in, if any; buttons in
-    /// popups and dialogs call it after their action.
+    /// popups and dialogs call it after their action. There's none in a
+    /// sheet, whose buttons leave it open.
     internal var dismissPopup: DismissAction? {
         get { self[DismissPopupKey.self] }
         set { self[DismissPopupKey.self] = newValue }
