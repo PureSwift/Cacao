@@ -15,8 +15,10 @@ import Foundation
 ///
 /// On Wayland compositors with `wlr-layer-shell` (sway, Hyprland, KDE and
 /// the like) the window becomes a layer surface, or a lock screen's
-/// surface, over `ext-session-lock`, for the session lock layer.
-/// Everywhere else it opens as an ordinary window.
+/// surface, over `ext-session-lock`, for the session lock layer. On X11
+/// it's a dock or desktop window, with the properties window managers keep
+/// such windows in place by (`X11LayerWindow`); the session lock layer has
+/// none there. Everywhere else it opens as an ordinary window.
 public struct HostLayerSurface: Equatable, Sendable {
 
     /// The layers, from the bottom of the stack up. Windows are drawn

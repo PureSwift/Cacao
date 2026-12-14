@@ -149,6 +149,10 @@ public final class HostWindow {
 
     /// The window's place under a status item.
     private var statusItemWindow: WaylandStatusItemWindow?
+
+    /// Whether the window is an X11 window kept in a layer by the window
+    /// manager, as a dock or a desktop.
+    private var isX11Layer = false
     #endif
 
     /// Whether the window is tied to the app's menu: windows among the
@@ -163,7 +167,7 @@ public final class HostWindow {
     /// dock, rather than among the windows.
     public var isInLayer: Bool {
         #if os(Linux)
-        layerSurface != nil || lockSurface != nil
+        layerSurface != nil || lockSurface != nil || isX11Layer
         #else
         false
         #endif
@@ -212,6 +216,7 @@ public final class HostWindow {
         // ordinary window otherwise.
         var surface: WaylandLayerSurface?
         var lockSurface: WaylandLockSurface?
+        var isX11Layered = false
         if let layer, !isHidden {
             if layer.layer == .sessionLock {
                 // A lock screen's, where the compositor locks sessions.
@@ -222,12 +227,16 @@ public final class HostWindow {
             } else if let layered = WaylandLayerShell.makeWindow(title: title, size: size, options: layer) {
                 made = layered.window
                 surface = layered.surface
+            } else if let docked = X11LayerWindow.makeWindow(title: title, size: size, options: layer) {
+                // On X11, a window the window manager keeps in the layer.
+                made = docked
+                isX11Layered = true
             }
         }
         #endif
         var isInLayer = false
         #if os(Linux)
-        isInLayer = surface != nil || lockSurface != nil
+        isInLayer = surface != nil || lockSurface != nil || isX11Layered
         #endif
         if made == nil {
             var options: BitMaskOptionSet<SDLWindow.Option> = isHidden ? [.hidden, .highPixelDensity] : [.resizable, .highPixelDensity]
@@ -251,6 +260,7 @@ public final class HostWindow {
         #if os(Linux)
         self.layerSurface = surface
         self.lockSurface = lockSurface
+        self.isX11Layer = isX11Layered
         #endif
         try? renderer.setVSync(.every(1))
         // A window in a layer has no decorations, and isn't moved.
