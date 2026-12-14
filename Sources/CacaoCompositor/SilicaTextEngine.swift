@@ -35,6 +35,11 @@ package final class SilicaTextEngine: TextEngine, TextMeasurementService {
         if let font = fonts[resolved] {
             return font
         }
+        // A face of a font file is drawn as it is, without traits added.
+        if let file = resolved.file, let font = SilicaBackend.fontFace(file: file.path, index: file.index) {
+            fonts[resolved] = font
+            return font
+        }
         let bold = resolved.weight >= 600
         let italic = resolved.isItalic
         let traits = bold && italic ? "-BoldItalic" : bold ? "-Bold" : italic ? "-Italic" : ""

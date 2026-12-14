@@ -162,11 +162,30 @@ public enum FontDesign: Hashable, Sendable {
     case monospaced
 }
 
+/// A face of a font file: the face at `index` of a collection (`.ttc`), or
+/// the file's only face at 0.
+public struct FontFile: Hashable, Sendable {
+
+    /// The file's path.
+    public var path: String
+
+    public var index: Int
+
+    public init(path: String, index: Int = 0) {
+        self.path = path
+        self.index = index
+    }
+}
+
 /// A font's concrete face and size, which a text engine draws with.
 public struct ResolvedFont: Hashable, Sendable {
 
     /// The font family name, or `nil` for the system font.
     public var name: String?
+
+    /// A face of a font file to draw with, which needn't be installed, in
+    /// place of a font found by name. Its weight and style are its own.
+    public var file: FontFile?
 
     public var size: CGFloat
 
@@ -181,6 +200,7 @@ public struct ResolvedFont: Hashable, Sendable {
 
     public init(
         name: String? = nil,
+        file: FontFile? = nil,
         size: CGFloat,
         weight: Int = 400,
         design: FontDesign = .default,
@@ -188,6 +208,7 @@ public struct ResolvedFont: Hashable, Sendable {
         isMonospacedDigit: Bool = false
     ) {
         self.name = name
+        self.file = file
         self.size = size
         self.weight = weight
         self.design = design

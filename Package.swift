@@ -101,7 +101,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/PureSwift/Silica.git",
-            from: "3.1.0"
+            from: "3.1.1"
         ),
         .package(
             url: "https://github.com/PureSwift/SDL.git",
