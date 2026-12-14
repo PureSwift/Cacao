@@ -212,4 +212,47 @@ extension TextRenderingTests {
         let truncated = engine.layout(text, in: ProposedViewSize(width: width, height: nil))
         #expect(truncated.lines[0].hasSuffix("\u{2026}"))
     }
+
+    // MARK: Fonts from files
+
+    /// A TrueType file with one face that the system has.
+    static let trueTypeFile = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+    ].first { FileManager.default.fileExists(atPath: $0) }
+
+    @Test func fontFromFileResolves() throws {
+        let path = try #require(Self.trueTypeFile, "No TrueType font file")
+        let resolved = Font.custom(file: URL(fileURLWithPath: path), index: 0, size: 18).resolve()
+        #expect(resolved.file == FontFile(path: path, index: 0))
+        #expect(resolved.name == nil)
+        #expect(resolved.size == 18)
+    }
+
+    @Test func fontFromFileLoadsItsFace() throws {
+        let path = try #require(Self.trueTypeFile, "No TrueType font file")
+        let engine = SilicaTextEngine()
+        let font = Font.custom(file: URL(fileURLWithPath: path), size: 20)
+        let face = try #require(engine.font(for: font.resolve()))
+        // Found by file, not by name, even where it's the system font.
+        let system = try #require(engine.font(for: Font.system(size: 20).resolve()))
+        #expect(face !== system)
+        #expect(face.glyph(for: "A") != 0)
+        // Its weight and style are its own.
+        #expect(engine.font(for: font.bold().resolve()) === face)
+        #expect(engine.font(for: font.italic().resolve()) === face)
+        let layout = engine.layout(Self.text("Hello", size: 20), in: .unspecified)
+        #expect(layout.size.width > 0)
+    }
+
+    @Test func fontFromAnUnreadableFileIsTheSystemFont() throws {
+        let path = try #require(Self.trueTypeFile, "No TrueType font file")
+        let engine = SilicaTextEngine()
+        let system = try #require(engine.font(for: Font.system(size: 20).resolve()))
+        let missing = Font.custom(file: URL(fileURLWithPath: "/nonexistent/font.ttf"), size: 20)
+        #expect(engine.font(for: missing.resolve()) === system)
+        let noSuchFace = Font.custom(file: URL(fileURLWithPath: path), index: 1, size: 20)
+        #expect(engine.font(for: noSuchFace.resolve()) === system)
+    }
 }
