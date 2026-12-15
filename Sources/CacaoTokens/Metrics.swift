@@ -95,16 +95,16 @@ public extension StyleTokens {
         public var toolbarHeight: CGFloat = 44
 
         /// The diameter of a window button.
-        public var windowButtonSize: CGFloat = 18
+        public var windowButtonSize: CGFloat = 14
 
         /// The size of a window button's glyph.
-        public var windowButtonGlyphSize: CGFloat = 8
+        public var windowButtonGlyphSize: CGFloat = 6
 
         /// Between window buttons.
         public var windowButtonSpacing: CGFloat = 8
 
         /// From the window's leading edge to the first window button.
-        public var windowButtonInset: CGFloat = 12
+        public var windowButtonInset: CGFloat = 13
 
         /// A window's border.
         public var windowBorderWidth: CGFloat = 1
