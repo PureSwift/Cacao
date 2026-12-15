@@ -73,8 +73,13 @@ public extension StyleTokens {
         }
     }
 
-    /// The close, minimize and zoom buttons: neutral circles with a glyph,
-    /// all alike, until the close button is hovered.
+    /// The close, minimize and zoom buttons: red, yellow and green circles,
+    /// gray in windows that aren't focused, with their glyphs while the
+    /// pointer is over any of them. At high contrast they're neutral
+    /// circles that always have a glyph, so nothing is told by color alone.
+    ///
+    /// `face(of:isActive:isGroupHovered:isHovered:isPressed:)` says which of
+    /// these a button has.
     struct WindowButtonColors: Hashable, Sendable {
 
         /// A button's circle.
@@ -96,6 +101,27 @@ public extension StyleTokens {
         /// The close button's glyph while hovered or pressed.
         public var closeHoverGlyph: ResolvedColor
 
+        /// Whether the buttons have colors, and hide their glyphs.
+        public var isColored: Bool
+
+        /// The close button's circle, where the buttons have colors.
+        public var closeFill: ResolvedColor
+
+        /// The minimize button's.
+        public var minimizeFill: ResolvedColor
+
+        /// The maximize button's.
+        public var maximizeFill: ResolvedColor
+
+        /// Every button's circle in a window that isn't focused.
+        public var inactiveFill: ResolvedColor
+
+        /// A glyph on a colored circle.
+        public var coloredGlyph: ResolvedColor
+
+        /// What darkens a colored circle while it's pressed.
+        public var pressedShade: ResolvedColor
+
         init(_ resolver: Resolver) {
             fill = resolver.ink(resolver.isHighContrast ? 0.16 : resolver.pick(light: 0.07, dark: 0.09))
             hoverFill = resolver.ink(resolver.isHighContrast ? 0.26 : resolver.pick(light: 0.13, dark: 0.16))
@@ -103,6 +129,53 @@ public extension StyleTokens {
             glyph = resolver.pick(light: Palette.neutral600, dark: Palette.neutral300, highLight: Palette.neutral900, highDark: Palette.light)
             closeHoverFill = Palette.destructive
             closeHoverGlyph = Palette.white
+            isColored = !resolver.isHighContrast
+            closeFill = Palette.windowClose
+            minimizeFill = Palette.windowMinimize
+            maximizeFill = Palette.windowMaximize
+            inactiveFill = resolver.ink(resolver.pick(light: 0.16, dark: 0.2))
+            coloredGlyph = Palette.black.opacity(0.6)
+            pressedShade = Palette.black.opacity(0.2)
+        }
+
+        /// How a button is drawn: its circle, what's laid over the circle,
+        /// and its glyph, if it shows one.
+        public struct Face: Hashable, Sendable {
+
+            public var fill: ResolvedColor
+
+            public var shade: ResolvedColor?
+
+            public var glyph: ResolvedColor?
+        }
+
+        /// How a button is drawn, in a focused window or another, with the
+        /// pointer over any of the buttons, over this one, or holding it
+        /// down.
+        public func face(
+            of button: WindowButtonLayout.Button,
+            isActive: Bool,
+            isGroupHovered: Bool,
+            isHovered: Bool,
+            isPressed: Bool
+        ) -> Face {
+            guard isColored else {
+                if button == .close, isHovered || isPressed {
+                    return Face(fill: closeHoverFill, glyph: closeHoverGlyph)
+                }
+                return Face(fill: isPressed ? pressedFill : isHovered ? hoverFill : fill, glyph: glyph)
+            }
+            // The buttons of a window behind work, and show it.
+            let isLit = isGroupHovered || isHovered || isPressed
+            guard isActive || isLit else {
+                return Face(fill: inactiveFill)
+            }
+            let fill = switch button {
+            case .close: closeFill
+            case .minimize: minimizeFill
+            case .maximize: maximizeFill
+            }
+            return Face(fill: fill, shade: isPressed ? pressedShade : nil, glyph: isLit ? coloredGlyph : nil)
         }
     }
 
