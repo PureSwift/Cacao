@@ -115,6 +115,33 @@ import Testing
         #expect(button.closeHoverGlyph.contrastRatio(on: button.closeHoverFill) >= 4.5)
     }
 
+    @Test func windowButtonsAreColoredInTheFocusedWindow() {
+        let colors = StyleTokens().titleBar.windowButton
+        func face(_ button: WindowButtonLayout.Button, active: Bool, group: Bool = false, pressed: Bool = false) -> StyleTokens.WindowButtonColors.Face {
+            colors.face(of: button, isActive: active, isGroupHovered: group, isHovered: false, isPressed: pressed)
+        }
+        #expect(face(.close, active: true) == .init(fill: colors.closeFill))
+        #expect(face(.minimize, active: true) == .init(fill: colors.minimizeFill))
+        #expect(face(.maximize, active: true) == .init(fill: colors.maximizeFill))
+        // Gray behind, until the pointer is over them.
+        for button in WindowButtonLayout.Button.allCases {
+            #expect(face(button, active: false) == .init(fill: colors.inactiveFill))
+            #expect(face(button, active: false, group: true) == face(button, active: true, group: true))
+            #expect(face(button, active: true, group: true).glyph == colors.coloredGlyph)
+            #expect(face(button, active: true, pressed: true).shade != nil)
+        }
+    }
+
+    @Test func windowButtonsAlwaysHaveGlyphsAtHighContrast() {
+        let colors = StyleTokens(isHighContrast: true).titleBar.windowButton
+        for button in WindowButtonLayout.Button.allCases {
+            for isActive in [true, false] {
+                let face = colors.face(of: button, isActive: isActive, isGroupHovered: false, isHovered: false, isPressed: false)
+                #expect(face == .init(fill: colors.fill, glyph: colors.glyph))
+            }
+        }
+    }
+
     // MARK: Contrast
 
     @Test(arguments: everyAppearance)
@@ -229,7 +256,7 @@ import Testing
         let metrics = tokens.metrics
         #expect(tokens.radii.searchField == metrics.controlHeight / 2)
         #expect(tokens.radii.menuItem == tokens.radii.menu - metrics.menuInset)
-        #expect(metrics.titleBarHeight - metrics.windowButtonSize == 20)
+        #expect(metrics.titleBarHeight - metrics.windowButtonSize == 24)
         #expect(metrics.unifiedToolbarHeight - metrics.controlHeight == 20)
         #expect(metrics.smallControlHeight < metrics.controlHeight)
         #expect(metrics.controlHeight < metrics.largeControlHeight)
