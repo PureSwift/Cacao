@@ -29,7 +29,7 @@ Inside Cacao, `EnvironmentValues.styleTokens` resolves them from the environment
 
 ## The look
 
-The look is Cacao's own, after elementary's Pantheon: neutral surfaces a step apart, subtly shaded controls, the accent saved for what is selected, focused or the default action, a global menu bar, and window buttons on the left. No value is taken from Apple's platforms, and the window buttons deliberately differ from Apple's: they are all the same neutral circle with a glyph, and only the close button turns red, only while hovered.
+The look is Cacao's own, after elementary's Pantheon: neutral surfaces a step apart, subtly shaded controls, the accent saved for what is selected, focused or the default action, a global menu bar, and window buttons on the left. No value is taken from Apple's platforms, and neither are the window buttons' colors, though their order of red, yellow and green is the Mac's, since people know it: a circle each in the focused window, gray in the others, with glyphs while the pointer is over them. At high contrast they are neutral circles that always have a glyph, and only the close button turns red, while hovered, so nothing is told by color alone.
 
 ## Where the numbers come from
 
@@ -55,7 +55,7 @@ They grow with what they round: 4 points for checkboxes and menu items, 6 for co
 
 - **Spacing steps by 4**: 4, 8, 12, 16, 24.
 - **Controls are 32 points**: a 14-point label's line, about 18 points, with 7 above and below. Small controls are 24, large 40, for a dialog's main action or a touch screen.
-- **Title bar 38 points**: an 18-point window button with 10 above and below. Joined with a toolbar, 52: a 32-point control with the same 10.
+- **Title bar 38 points**: a 14-point window button with 12 above and below. Joined with a toolbar, 52: a 32-point control with the same 10.
 - **The menu bar is 28 points**, the exclusive zone the shell's layer-shell bar reserves.
 - **Lists**: 30-point sidebar rows, 32-point list rows, 26-point menu items, all a 14-point line with room for a 16-point icon.
 

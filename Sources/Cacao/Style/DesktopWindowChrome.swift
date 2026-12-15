@@ -145,20 +145,30 @@ internal struct _WindowButtons: View {
 
     @Environment(\.styleTokens) private var tokens
 
+    /// Whether the pointer is over the row: every button shows its glyph.
+    @State private var isHovered = false
+
     var body: some View {
         HStack(spacing: tokens.metrics.windowButtonSpacing) {
             ForEach(buttons, id: \.self) { button in
-                _WindowButton(button: button)
+                _WindowButton(button: button, isGroupHovered: isHovered)
             }
         }
+        // The space between the buttons is the row's too, and still the
+        // title bar's to move the window from.
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .windowDragArea()
     }
 }
 
-/// A window button: a neutral circle with a glyph, which turns red while
-/// the pointer is over the close button.
+/// A window button: a circle in the button's color, with a glyph while the
+/// pointer is over the row of them.
 internal struct _WindowButton: View {
 
     let button: WindowButtonLayout.Button
+
+    var isGroupHovered = false
 
     @Environment(\.windowControls) private var controls
 
@@ -174,7 +184,7 @@ internal struct _WindowButton: View {
         } label: {
             EmptyView()
         }
-        .buttonStyle(_WindowButtonStyle(button: button, isMaximized: isMaximized))
+        .buttonStyle(_WindowButtonStyle(button: button, isMaximized: isMaximized, isGroupHovered: isGroupHovered))
         .accessibilityLabel(Self.label(button, isMaximized: isMaximized))
     }
 
@@ -193,8 +203,10 @@ private struct _WindowButtonStyle: ButtonStyle {
 
     let isMaximized: Bool
 
+    let isGroupHovered: Bool
+
     func makeBody(configuration: Configuration) -> some View {
-        _WindowButtonFace(button: button, isMaximized: isMaximized, isPressed: configuration.isPressed)
+        _WindowButtonFace(button: button, isMaximized: isMaximized, isGroupHovered: isGroupHovered, isPressed: configuration.isPressed)
     }
 }
 
@@ -204,28 +216,31 @@ private struct _WindowButtonFace: View {
 
     let isMaximized: Bool
 
+    let isGroupHovered: Bool
+
     let isPressed: Bool
 
     @Environment(\.styleTokens) private var tokens
 
+    @Environment(\.appearsActive) private var isActive
+
     @State private var isHovered = false
 
     var body: some View {
-        let colors = tokens.titleBar.windowButton
         let metrics = tokens.metrics
-        let warns = button == .close && (isHovered || isPressed)
-        let fill = warns ? colors.closeHoverFill
-            : isPressed ? colors.pressedFill
-            : isHovered ? colors.hoverFill
-            : colors.fill
+        let face = tokens.titleBar.windowButton.face(
+            of: button, isActive: isActive, isGroupHovered: isGroupHovered, isHovered: isHovered, isPressed: isPressed
+        )
         ZStack {
-            Circle().fill(Color(fill))
-            _WindowButtonGlyph(button: button, isMaximized: isMaximized)
-                .stroke(
-                    Color(warns ? colors.closeHoverGlyph : colors.glyph),
-                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
-                )
-                .frame(width: metrics.windowButtonGlyphSize, height: metrics.windowButtonGlyphSize)
+            Circle().fill(Color(face.fill))
+            if let shade = face.shade {
+                Circle().fill(Color(shade))
+            }
+            if let glyph = face.glyph {
+                _WindowButtonGlyph(button: button, isMaximized: isMaximized)
+                    .stroke(Color(glyph), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    .frame(width: metrics.windowButtonGlyphSize, height: metrics.windowButtonGlyphSize)
+            }
         }
         .frame(width: metrics.windowButtonSize, height: metrics.windowButtonSize)
         .contentShape(Circle())

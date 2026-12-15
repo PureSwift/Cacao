@@ -53,7 +53,16 @@ enum Palette {
     static let accent = ResolvedColor(rgb: 0x2F74D0)
 
     /// The fill of a hovered close button, `#CC4136`: a warm red that
-    /// white glyphs read on at 4.5:1. Only the close button is colored,
-    /// and only while hovered; the window buttons are otherwise neutral.
+    /// white glyphs read on at 4.5:1. At high contrast only: otherwise the
+    /// window buttons have colors of their own.
     static let destructive = ResolvedColor(rgb: 0xCC4136)
+
+    /// The close button, `#F2594F`.
+    static let windowClose = ResolvedColor(rgb: 0xF2594F)
+
+    /// The minimize button, `#F5B32E`.
+    static let windowMinimize = ResolvedColor(rgb: 0xF5B32E)
+
+    /// The maximize button, `#35BF4B`.
+    static let windowMaximize = ResolvedColor(rgb: 0x35BF4B)
 }
