@@ -63,9 +63,15 @@ package enum SizeClassPolicy {
     /// The height, in points, below which a window is compact.
     package static let compactHeight: CGFloat = 480
 
+    /// The process's `CACAO_` variables, read once: windows ask each frame,
+    /// and reading the whole environment each time costs.
+    package static let processEnvironment: [String: String] = ProcessInfo.processInfo.environment.filter {
+        $0.key.hasPrefix("CACAO_")
+    }
+
     package static func horizontal(
         width: CGFloat,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = processEnvironment
     ) -> UserInterfaceSizeClass {
         switch environment["CACAO_SIZE_CLASS"]?.lowercased() {
         case "compact": return .compact
@@ -87,7 +93,7 @@ extension ViewGraph {
     /// they changed. A host calls this before updating.
     package func applySizeClasses(
         for size: CGSize,
-        environment variables: [String: String] = ProcessInfo.processInfo.environment
+        environment variables: [String: String] = SizeClassPolicy.processEnvironment
     ) {
         let horizontal = SizeClassPolicy.horizontal(width: size.width, environment: variables)
         let vertical = SizeClassPolicy.vertical(height: size.height)
