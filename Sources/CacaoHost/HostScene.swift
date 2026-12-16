@@ -26,6 +26,21 @@ public protocol HostScene: AnyObject {
     /// Whether the scene needs frames even without events.
     var isAnimating: Bool { get }
 
+    /// Moves the scene's clock to a time, before anything but input runs
+    /// at it: tasks, timers, menu actions. A scene with nothing to do isn't
+    /// updated, so its clock would otherwise be as old as its last update.
+    func advanceClock(to time: Double)
+
+    /// Whether the scene has anything to do at a time: input came, what it
+    /// shows changed, or something it waits for is due. The host doesn't
+    /// update a scene with nothing to do, unless its window changed.
+    func needsUpdate(at time: Double) -> Bool
+
+    /// The next time, on the host's clock, the scene changes by itself
+    /// while nothing animates, as when a clock ticks; `nil` if only input
+    /// or its own work changes it. The host sleeps until then.
+    var nextUpdateTime: Double? { get }
+
     /// Brings the scene to a frame's time and size. Returns whether what it
     /// draws changed.
     func update(_ frame: HostFrame) -> Bool
@@ -55,6 +70,12 @@ public protocol HostScene: AnyObject {
 }
 
 extension HostScene {
+
+    public func advanceClock(to time: Double) { }
+
+    public func needsUpdate(at time: Double) -> Bool { true }
+
+    public var nextUpdateTime: Double? { nil }
 
     public func didRender(time: Double) { }
 
