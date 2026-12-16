@@ -135,6 +135,17 @@ package final class ViewGraph {
 
     var nodeAnimations: [Int: NodeAnimations] = [:]
 
+    /// The nodes whose animations may be running: each frame steps these,
+    /// not every node with animation state, so an idle window costs nothing.
+    var animatingNodes: Set<Int> = []
+
+    /// Animation state made since the last frame, which that frame lets go
+    /// of if it holds nothing.
+    var newAnimationNodes: Set<Int> = []
+
+    /// The command menus last made, and what they were made from.
+    var commandMenusCache: (key: CommandMenusKey, menus: [CommandMenuItems])?
+
     /// Removed views transitioning out, by their parent node.
     var ghosts: [Int: [Ghost]] = [:]
 
@@ -197,6 +208,12 @@ package final class ViewGraph {
 
         /// Layout passes.
         package var layouts = 0
+
+        /// Nodes a frame looked at for animations.
+        package var animationSteps = 0
+
+        /// Times the command menus were made, not taken from the last time.
+        package var commandMenuBuilds = 0
     }
 
     package internal(set) var statistics = Statistics()
@@ -342,6 +359,8 @@ package final class ViewGraph {
 
     func nodeDidDisappear(_ node: ViewNode) {
         nodeAnimations[node.id] = nil
+        animatingNodes.remove(node.id)
+        newAnimationNodes.remove(node.id)
         animatedViewNodes[node.id] = nil
         // What a view presented goes away with it.
         if presentations.contains(where: { $0.owner == AnyHashable(node.id) }) {
