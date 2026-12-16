@@ -55,6 +55,9 @@ final class WindowScene: HostScene {
     /// Whether the next frame must lay out again.
     private var needsLayout = true
 
+    /// Whether input came since the last update.
+    private var hasEvents = true
+
     /// The height left for content at the last frame: the window's, less
     /// what the system covers, an on-screen keyboard included.
     private var lastContentHeight: CGFloat?
@@ -171,6 +174,22 @@ final class WindowScene: HostScene {
         scrollController.isAnimating || graph.hasActiveAnimations
     }
 
+    func advanceClock(to time: Double) {
+        if time > graph.time {
+            graph.time = time
+        }
+    }
+
+    func needsUpdate(at time: Double) -> Bool {
+        // Open popups follow where the system put them.
+        hasEvents || needsLayout || graph.needsUpdate || graph.needsDisplay || isAnimating
+            || !popupWindows.isEmpty || nextUpdateTime.map { $0 <= time } == true
+    }
+
+    var nextUpdateTime: Double? {
+        graph.nextDeadline
+    }
+
     var windowState: HostWindowState {
         HostWindowState(
             title: graph.windowTitle,
@@ -202,6 +221,10 @@ final class WindowScene: HostScene {
     // MARK: Events
 
     func handle(_ event: HostEvent, time now: Double) {
+        hasEvents = true
+        // The graph's clock moves with frames, which an idle window skips:
+        // input is at the time it came, as for when help text shows.
+        advanceClock(to: now)
         switch event {
         case .geometryChanged:
             if let scale = window?.scale, graph.environment.displayScale != scale {
@@ -457,6 +480,7 @@ final class WindowScene: HostScene {
     /// changed to draw.
     func update(_ frame: HostFrame) -> Bool {
         var changed = false
+        hasEvents = false
         scrollController.step(now: frame.time)
         // Moves animations to this frame; animatable views re-resolve.
         graph.advanceAnimations(to: frame.time)
