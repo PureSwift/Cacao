@@ -124,6 +124,16 @@ public final class HostWindow {
     /// Whether the next frame must be drawn.
     private var needsRender = true
 
+    /// The size, scale and safe area the scene last updated for.
+    private var updatedGeometry: (size: CGSize, scale: CGFloat, safeArea: HostInsets)?
+
+    /// When the scene last updated.
+    private var lastUpdate = -Double.infinity
+
+    /// The longest a scene goes without an update, in seconds, though it
+    /// says it has nothing to do.
+    static let longestIdle = 1.0
+
     /// Whether to draw frame times and compositor counts.
     public var showsStatistics = ProcessInfo.processInfo.environment["CACAO_SHOW_STATISTICS"] == "1"
 
@@ -709,7 +719,9 @@ public final class HostWindow {
                 try? window.stopTextInput()
             }
         }
-        if state.acceptsTextInput, let frame = state.textInputArea {
+        // Where text goes, for the input method: told when it moves.
+        if state.acceptsTextInput, let frame = state.textInputArea,
+           !shown.acceptsTextInput || frame != shown.textInputArea {
             try? window.setTextInputArea(SDLRect(
                 x: Int32(frame.minX), y: Int32(frame.minY),
                 width: Int32(frame.width), height: Int32(frame.height)
@@ -758,12 +770,33 @@ public final class HostWindow {
 
     // MARK: Frames
 
+    /// The next time the window updates by itself, on the host's clock:
+    /// when its scene says, or a delayed screenshot is due.
+    var nextUpdateTime: Double? {
+        let screenshot = screenshotPath != nil ? screenshotTime : nil
+        // A frame a surface published that the window hasn't drawn yet, as
+        // one published while it drew: drawn a frame after the last.
+        let external = compositor.hasNewExternalFrames ? lastUpdate + 1.0 / 60 : nil
+        return [scene?.nextUpdateTime, screenshot, external].compactMap { $0 }.min()
+    }
+
     /// Updates the scene, and draws it if anything changed.
     func frame(now: Double) {
         guard let scene else { return }
         let size = size
         let scale = scale
-        if scene.update(HostFrame(time: now, size: size, scale: scale, safeArea: safeArea(size: size))) {
+        let safeArea = safeArea(size: size)
+        let isScreenshotDue = screenshotPath != nil && now >= screenshotTime
+        // A scene with nothing to do is left as it is, in a window as it
+        // was; though not for long, in case it missed a change.
+        if !needsRender, !isScreenshotDue, !compositor.hasNewExternalFrames,
+           let updated = updatedGeometry, updated.size == size, updated.scale == scale, updated.safeArea == safeArea,
+           now - lastUpdate < Self.longestIdle, !scene.needsUpdate(at: now) {
+            return
+        }
+        updatedGeometry = (size, scale, safeArea)
+        lastUpdate = now
+        if scene.update(HostFrame(time: now, size: size, scale: scale, safeArea: safeArea)) {
             needsRender = true
         }
         apply(scene.windowState)
@@ -774,7 +807,7 @@ public final class HostWindow {
         }
         // A delayed screenshot is of the first frame after the delay, drawn
         // even if nothing changed by then.
-        if screenshotPath != nil, now >= screenshotTime {
+        if isScreenshotDue {
             needsRender = true
         }
         guard needsRender || showsStatistics && isAnimating else {
