@@ -1,6 +1,7 @@
 import CacaoRender
 import Foundation
 import Testing
+@testable import Cacao
 @testable import CacaoCompositor
 
 @MainActor
@@ -92,5 +93,102 @@ import Testing
         let result = engine.measure(text("WWW"), in: .init(width: width, height: nil))
         #expect(result.lines.count == 3)
         #expect(result.caretRect(for: 1)?.minY == result.lines[1].frame.minY)
+    }
+
+    // MARK: Ranges, clusters and selection
+
+    @Test func linesHaveTheRangesTheyShow() {
+        let engine = SilicaTextEngine()
+        let width = engine.layout(text("WWW"), in: .unspecified).size.width + 1
+        let result = engine.measure(text("WWWWW WW\n\nb\n"), in: .init(width: width, height: nil))
+        #expect(result.lines.map(\.range) == [0..<3, 3..<5, 6..<8, 9..<9, 10..<11, 12..<12])
+    }
+
+    /// "abc ABG def", where the capitals are right to left: they're drawn
+    /// as "abc GBA def", 10 points each.
+    var mixed: TextMeasurement {
+        let order = [0, 1, 2, 3, 6, 5, 4, 7, 8, 9, 10]
+        return TextMeasurement(lines: [.init(
+            frame: CGRect(x: 0, y: 0, width: 110, height: 20),
+            baseline: 15,
+            boundaries: (0...11).map { .init(offset: $0, x: CGFloat($0) * 10) },
+            range: 0..<11,
+            clusters: order.enumerated().map { position, offset in
+                .init(
+                    range: offset..<offset + 1,
+                    minX: CGFloat(position) * 10,
+                    maxX: CGFloat(position) * 10 + 10,
+                    isRightToLeft: (4...6).contains(offset)
+                )
+            }
+        )])
+    }
+
+    @Test func selectionOfBothDirectionsIsInParts() {
+        func spans(_ range: Range<Int>) -> [[CGFloat]] {
+            mixed.selectionRects(for: range).map { [$0.minX, $0.maxX] }
+        }
+        #expect(spans(0..<11) == [[0, 110]])
+        #expect(spans(2..<5) == [[20, 40], [60, 70]])
+        #expect(spans(4..<7) == [[40, 70]])
+        #expect(spans(5..<5).isEmpty)
+    }
+
+    @Test func clicksInRightToLeftTextAreMirrored() {
+        func offset(_ x: CGFloat) -> Int? {
+            mixed.offset(nearest: CGPoint(x: x, y: 10))
+        }
+        #expect(offset(32) == 3)
+        #expect(offset(38) == 4)
+        #expect(offset(42) == 7)
+        #expect(offset(48) == 6)
+        #expect(offset(68) == 4)
+        #expect(offset(72) == 7)
+        #expect(offset(500) == 11)
+    }
+
+    @Test func clustersFollowTheBoundaries() {
+        let line = TextMeasurement.Line(
+            frame: CGRect(x: 0, y: 0, width: 20, height: 20),
+            baseline: 15,
+            boundaries: [.init(offset: 2, x: 0), .init(offset: 1, x: 10), .init(offset: 0, x: 20)]
+        )
+        #expect(line.range == 0..<2)
+        #expect(line.clusters.map(\.range) == [1..<2, 0..<1])
+        #expect(line.clusters.map(\.isRightToLeft) == [true, true])
+    }
+
+    @Test func selectedLineBreaksHaveRectangles() {
+        let engine = SilicaTextEngine()
+        let result = engine.measure(text("ab\n\ncd"), in: .unspecified)
+        #expect(result.selectionRects(for: 0..<6).map(\.minY) == result.lines.map(\.frame.minY))
+        #expect(result.selectionRects(for: 2..<3).map(\.width) == [0])
+    }
+
+    // MARK: Fields in real fonts
+
+    /// The caret's rectangle in an editor with the caret at an offset.
+    func caret(in string: String, at offset: Int, width: CGFloat) -> (content: TextInputContent, caret: CGRect, measurement: TextMeasurement) {
+        let state = TextEditorState()
+        state.select(offset, extending: false)
+        let content = TextInputContent(resolved: text(string), engine: SilicaTextEngine(), isMultiline: true, state: state)
+        let measurement = content.measurement(width: width)
+        return (content, content.caretRect(width: width, in: measurement), measurement)
+    }
+
+    @Test(arguments: ["a\r\nb\r\nc", "a\u{2028}b c\nd", "one two\nthree\n\nW\n", "漢字漢字漢字漢字漢字"])
+    func everyOffsetHasACaretOnItsLine(string: String) {
+        for offset in 0...string.unicodeScalars.count {
+            let (content, caret, measurement) = caret(in: string, at: offset, width: 70)
+            let line = measurement.lines.first { offset <= $0.range.upperBound }
+            #expect(caret.minY == line?.frame.minY)
+            // A click on the caret comes back to it.
+            let hit = content.index(at: CGPoint(x: caret.minX, y: caret.midY), in: measurement)
+            #expect(hit.index == offset || measurement.lines.contains { $0.xPosition(for: hit.index) == $0.xPosition(for: offset) })
+        }
+    }
+
+    @Test func aTrailingSpaceMovesTheCaretInARealFont() {
+        #expect(caret(in: "ab ", at: 3, width: 200).caret.minX > caret(in: "ab", at: 2, width: 200).caret.minX)
     }
 }
