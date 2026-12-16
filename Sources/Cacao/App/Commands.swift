@@ -300,6 +300,19 @@ extension ViewGraph {
     /// The command menus in the window, merged by name, with the items
     /// their views show now.
     package func commandMenus() -> [CommandMenuItems] {
+        // The same as last time until views resolve or move again; while
+        // something animates what shows can change without either.
+        let key = CommandMenusKey(resolves: statistics.resolves, layoutGeneration: layoutGeneration)
+        if let cached = commandMenusCache, cached.key == key, !hasActiveAnimations {
+            return cached.menus
+        }
+        let menus = makeCommandMenus()
+        commandMenusCache = (key, menus)
+        return menus
+    }
+
+    private func makeCommandMenus() -> [CommandMenuItems] {
+        statistics.commandMenuBuilds += 1
         var menus: [CommandMenuItems] = []
         root.forEachDisplayedNode { node in
             guard let name = node.attributes.commandMenu else { return }
@@ -312,6 +325,14 @@ extension ViewGraph {
         }
         return menus
     }
+}
+
+/// What the command menus were made from: views resolved, and layouts.
+struct CommandMenusKey: Equatable {
+
+    var resolves: Int
+
+    var layoutGeneration: Int
 }
 
 extension ViewNode {
