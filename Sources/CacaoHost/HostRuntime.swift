@@ -273,6 +273,47 @@ public enum HostRuntime {
 
     nonisolated(unsafe) private static var wakeEvent: UInt32 = 0
 
+    /// The longest the loop sleeps while idle, in seconds: what it can't be
+    /// woken for, such as a client's own connection it polls in a wake
+    /// hook, waits at most this long. Where work for the main actor can't
+    /// wake the loop, it's a frame.
+    #if os(Linux)
+    public static var longestWait = 0.25
+    #else
+    public static var longestWait = 1.0 / 60
+    #endif
+
+    #if os(Linux)
+    /// Wakes the loop for work SDL doesn't see.
+    private static var wakeMonitor: HostWakeMonitor?
+
+    /// File descriptors clients asked to be woken for, kept for a monitor
+    /// that starts later.
+    private static var wakeSources: [Int32] = []
+    #endif
+
+    /// Wakes the loop when a file descriptor can be read, as for a
+    /// connection a wake hook reads, instead of after `longestWait`.
+    /// Returns false where the system can't.
+    @discardableResult
+    public static func addWakeSource(fileDescriptor: Int32) -> Bool {
+        #if os(Linux)
+        guard !wakeSources.contains(fileDescriptor) else { return true }
+        wakeSources.append(fileDescriptor)
+        wakeMonitor?.add(fileDescriptor)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// How long to wait, in milliseconds, from `now` until a time, at most
+    /// `longestWait`: rounded up, so the loop doesn't wake just before.
+    nonisolated static func waitTimeout(until deadline: Double?, now: Double, longest: Double) -> Int32 {
+        let wait = min(max((deadline ?? .infinity) - now, 0), longest)
+        return Int32((wait * 1000).rounded(.up))
+    }
+
     /// Wakes the loop from any thread, so wake hooks run without waiting
     /// for input.
     public nonisolated static func wake() {
@@ -313,7 +354,18 @@ public enum HostRuntime {
                 DesktopAppearance.start()
                 textEngine = SilicaTextEngine()
                 wakeEvent = SDL.registerEvents() ?? 0
+                #if os(Linux)
+                if wakeEvent != 0 {
+                    wakeMonitor = HostWakeMonitor { HostRuntime.wake() }
+                    wakeSources.forEach { wakeMonitor?.add($0) }
+                }
+                #endif
                 defer {
+                    #if os(Linux)
+                    wakeMonitor?.stop()
+                    wakeMonitor = nil
+                    wakeSources = []
+                    #endif
                     wakeEvent = 0
                     wakeHooks = []
                     textEngine = nil
@@ -368,11 +420,24 @@ public enum HostRuntime {
     private static func runLoop() {
         quitRequested = false
         defer { quitRequested = false }
+        // When the main run loop's next timer fires.
+        var timerDeadline: Double?
         while (!windows.isEmpty || runsWithoutWindows()) && !quitRequested {
-            let animating = (windows + popups).contains { $0.isAnimating }
-            // Idle: sleep until an event, waking periodically to run main
-            // actor work (tasks, timers) scheduled outside of SDL.
-            var next = animating ? SDL.pollEvent() : SDL.waitEvent(timeout: 16)
+            let animating = windows.contains(where: \.isAnimating) || popups.contains(where: \.isAnimating)
+            var next: SDLEvent?
+            if animating {
+                next = SDL.pollEvent()
+            } else {
+                // Idle: sleep until an event, work for the main actor, a
+                // timer, or what a window waits for, as a clock's tick.
+                let deadline = (windows + popups).compactMap(\.nextUpdateTime).min().map { min($0, timerDeadline ?? $0) } ?? timerDeadline
+                next = SDL.waitEvent(timeout: waitTimeout(until: deadline, now: now, longest: longestWait))
+            }
+            // Everything that runs now, not only input, is at this time.
+            let woke = now
+            for window in windows + popups {
+                window.scene?.advanceClock(to: woke)
+            }
             while let event = next {
                 if !handle(event) {
                     return
@@ -391,7 +456,7 @@ public enum HostRuntime {
             }
             #endif
             dismissPopupsWithoutFocus()
-            drainMainQueue()
+            timerDeadline = drainMainQueue()
             for hook in wakeHooks {
                 hook()
             }
@@ -434,8 +499,12 @@ public enum HostRuntime {
     }
 
     /// Runs work scheduled on the main actor, such as tasks and timers.
-    private static func drainMainQueue() {
-        _ = RunLoop.main.run(mode: .default, before: Date())
+    /// Returns when the next timer fires, on the host's clock.
+    private static func drainMainQueue() -> Double? {
+        guard let date = RunLoop.main.limitDate(forMode: .default), date != .distantFuture else {
+            return nil
+        }
+        return now + date.timeIntervalSinceNow
     }
 
     // MARK: Clipboard
