@@ -39,26 +39,52 @@ internal struct PropertyAnimation {
 @MainActor
 internal final class NodeAnimations {
 
+    /// The node's identifier.
+    let id: Int
+
+    /// The graph, which steps the node's animations while they run.
+    private weak var graph: ViewGraph?
+
+    init(id: Int, graph: ViewGraph) {
+        self.id = id
+        self.graph = graph
+    }
+
     /// The last committed frame.
     var modelFrame: CGRect?
 
-    var frame: PropertyAnimation?
+    var frame: PropertyAnimation? {
+        didSet { if frame != nil { didStart() } }
+    }
 
     /// The last committed values of the node's behavior.
     var modelValues: [Double]?
 
-    var values: PropertyAnimation?
+    var values: PropertyAnimation? {
+        didSet { if values != nil { didStart() } }
+    }
 
     /// An insertion transition's progress from 0 to 1.
-    var transition: (transition: AnyTransition, animation: PropertyAnimation)?
+    var transition: (transition: AnyTransition, animation: PropertyAnimation)? {
+        didSet { if transition != nil { didStart() } }
+    }
 
     /// A matched geometry move: the frame it moves from, animated from 0 to 1.
-    var geometry: (from: CGRect, animation: PropertyAnimation)?
+    var geometry: (from: CGRect, animation: PropertyAnimation)? {
+        didSet { if geometry != nil { didStart() } }
+    }
 
     /// For animatable views: the last committed animatable data.
     var modelViewData: [Double]?
 
-    var viewData: PropertyAnimation?
+    var viewData: PropertyAnimation? {
+        didSet { if viewData != nil { didStart() } }
+    }
+
+    /// An animation started: frames step this node until none runs.
+    private func didStart() {
+        graph?.animatingNodes.insert(id)
+    }
 
     var isActive: Bool {
         frame != nil || values != nil || transition != nil || geometry != nil || viewData != nil
@@ -190,8 +216,9 @@ extension ViewGraph {
         if let state = nodeAnimations[node.id] {
             return state
         }
-        let state = NodeAnimations()
+        let state = NodeAnimations(id: node.id, graph: self)
         nodeAnimations[node.id] = state
+        newAnimationNodes.insert(node.id)
         return state
     }
 
@@ -221,7 +248,17 @@ extension ViewGraph {
         // values, and without what only showed during a transition.
         let wasActive = hasActiveAnimations
         var finished: [Int] = []
-        for (id, state) in nodeAnimations {
+        // Only nodes with running animations, and state made since the last
+        // frame: the rest hold no animation, and stay as they are.
+        var stepped = animatingNodes
+        stepped.formUnion(newAnimationNodes)
+        newAnimationNodes.removeAll(keepingCapacity: true)
+        for id in stepped {
+            statistics.animationSteps += 1
+            guard let state = nodeAnimations[id] else {
+                animatingNodes.remove(id)
+                continue
+            }
             if let animation = state.frame, animation.values(at: time).isFinished { state.frame = nil }
             if let animation = state.values, animation.values(at: time).isFinished { state.values = nil }
             if let transition = state.transition, transition.animation.values(at: time).isFinished { state.transition = nil }
@@ -230,8 +267,11 @@ extension ViewGraph {
                 node.invalidateForAnimationFrame()
                 if state.viewData!.values(at: time).isFinished { state.viewData = nil }
             }
-            if !state.isActive, state.modelFrame == nil {
-                finished.append(id)
+            if !state.isActive {
+                animatingNodes.remove(id)
+                if state.modelFrame == nil {
+                    finished.append(id)
+                }
             }
         }
         for id in finished {
@@ -240,9 +280,11 @@ extension ViewGraph {
         tickGestures()
         fireWakeups()
         advanceScrollAnimations()
-        ghosts = ghosts.mapValues { list in
-            list.filter { !$0.animation.values(at: time).isFinished }
-        }.filter { !$0.value.isEmpty }
+        if !ghosts.isEmpty {
+            ghosts = ghosts.mapValues { list in
+                list.filter { !$0.animation.values(at: time).isFinished }
+            }.filter { !$0.value.isEmpty }
+        }
         if wasActive || hasActiveAnimations {
             setNeedsDisplay()
         }
@@ -251,7 +293,15 @@ extension ViewGraph {
     /// Whether anything is animating, so the host keeps drawing frames.
     package var hasActiveAnimations: Bool {
         !ghosts.isEmpty || !scrollAnimations.isEmpty || gesturesNeedTicks || hasFrameWakeups || time < scrollIndicatorsFadeEnd
-            || nodeAnimations.values.contains { $0.isActive }
+            || animatingNodes.contains { nodeAnimations[$0]?.isActive == true }
+    }
+
+    /// The next time the graph changes by itself, though nothing animates
+    /// now: when a timeline or a blinking caret updates, or help text shows.
+    /// The host sleeps until then, or until input.
+    package var nextDeadline: Double? {
+        let times = [nextWakeup, pendingTooltip?.time].compactMap { $0 }
+        return times.min()
     }
 
     /// Keeps a removed node's drawing to transition it out.
