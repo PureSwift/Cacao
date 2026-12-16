@@ -32,6 +32,10 @@ final class PopupScene: HostScene {
 
     private var drawnSize: CGSize?
 
+    /// Whether input came since the last update, which can change the
+    /// pointer the popup shows.
+    private var hasEvents = true
+
     init(id: Int, owner: WindowScene, margins: HostInsets) {
         self.id = id
         self.owner = owner
@@ -42,6 +46,7 @@ final class PopupScene: HostScene {
 
     func handle(_ event: HostEvent, time: Double) {
         guard let owner else { return }
+        hasEvents = true
         switch event {
         case .geometryChanged:
             // Drawn again at its new size.
@@ -79,8 +84,14 @@ final class PopupScene: HostScene {
         false
     }
 
+    func needsUpdate(at time: Double) -> Bool {
+        guard let owner else { return false }
+        return hasEvents || owner.displayGeneration != drawnGeneration || drawnSize == nil
+    }
+
     func update(_ frame: HostFrame) -> Bool {
         guard let owner else { return false }
+        hasEvents = false
         return owner.displayGeneration != drawnGeneration || frame.size != drawnSize
     }
 
