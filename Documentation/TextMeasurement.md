@@ -22,18 +22,26 @@ let clickedOffset = geometry.offset(nearest: CGPoint(
 
 Use the exact `ResolvedText` and rectangle size used for drawing. Positions are
 in points relative to that rectangle's top-left, including text alignment.
-Each line exposes its frame, baseline, and boundary x positions so a client can
-construct selection rectangles between the selected boundaries on each line.
-Translate these rectangles by the text frame's origin before drawing them.
+Each line exposes its frame, its baseline, the range of scalars it shows, its
+boundary x positions, and its clusters: what is selected as a whole, with its
+edges and its direction.
+
+`selectionRects(for:)` gives the rectangles of a range of offsets. Translate them
+by the text frame's origin before drawing them. A line has more than one where
+text of both directions is selected in part, so don't build them from boundary
+positions. A selected line break with no selected text before it on its line has
+a rectangle without width, which a client can widen to show it.
+
 Empty text has one insertion position; supply an empty run with the intended
 font to obtain its caret height.
 
 Offsets count **Unicode scalars**, starting at zero, in the concatenation of
 all runs. They do not count UTF-8 bytes, UTF-16 units, or Swift `Character`s.
-This follows the current renderer, which draws scalar glyphs without cluster
-shaping or bidirectional layout. Text inside a combining sequence can therefore
-have an insertion position. A client that edits graphemes should constrain its
-own selection offsets to grapheme boundaries.
+The current renderer draws a glyph for each scalar, without cluster shaping or
+bidirectional layout, so each scalar is a cluster that runs from left to right.
+Text inside a combining sequence can therefore have an insertion position. A
+client that edits graphemes should constrain its own selection offsets to
+grapheme boundaries.
 
 For Graphite's MacRoman selections, decode the original bytes without Unicode
 normalization. Convert a byte offset by decoding the byte prefix and counting
@@ -50,11 +58,11 @@ bytes; do not assume Unicode offsets equal UTF-8 or UTF-16 offsets. Encoding
 arbitrary Unicode back to MacRoman may fail and is a client policy decision.
 
 At soft wraps, an offset can have a position on both lines. `caretRect(for:)`
-chooses the later line; a client needing upstream affinity can inspect the
-individual lines. Newline offsets and spaces discarded at word wraps lie at
-line ends. Hit testing first chooses the nearest line vertically, then the
-nearest visible insertion x; it clamps outside points and breaks ties toward
-the earlier line or boundary.
+chooses the later line; a client needing upstream affinity can find the line by
+the lines' ranges, as Cacao's own text fields do. Newline offsets and spaces
+discarded at word wraps lie at line ends. Hit testing first chooses the nearest
+line vertically, then the nearer edge of the text at that x; it clamps outside
+points and breaks ties toward the earlier line or the text drawn first.
 
 Measurement follows wrapping, font scaling, alignment, height limits and
 truncation used for drawing. Hidden text has no insertion geometry, except
