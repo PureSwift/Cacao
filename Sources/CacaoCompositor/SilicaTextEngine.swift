@@ -381,7 +381,8 @@ package final class SilicaTextEngine: TextEngine, TextMeasurementService {
             return TextMeasurement.Line(
                 frame: CGRect(x: origin, y: top, width: line.width, height: shaped.lineHeight),
                 baseline: top + shaped.ascent,
-                boundaries: boundaries
+                boundaries: boundaries,
+                range: line.range
             )
         })
     }
