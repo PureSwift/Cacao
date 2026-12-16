@@ -203,8 +203,8 @@ internal final class TextEditorState {
 
     var isFocused = false
 
-    /// How far a single-line field's text is scrolled.
-    var scrollX: CGFloat = 0
+    /// How far the text is scrolled to keep the caret in view.
+    var scroll = CGPoint.zero
 
     /// The width of the last layout, for vertical caret movement.
     var width: CGFloat = 0
@@ -214,6 +214,23 @@ internal final class TextEditorState {
 
     var caret: Int {
         head
+    }
+
+    /// Whether a caret where a word is broken across lines shows at the start
+    /// of the second line, instead of at the end of the first.
+    var isAtLineStart = false
+
+    /// The last measurements, newest first, so moving the caret or blinking
+    /// doesn't measure again. Layout can propose one width and place another.
+    private var measurements: [(text: ResolvedText, width: CGFloat?, measurement: TextMeasurement)] = []
+
+    func measurement(of text: ResolvedText, width: CGFloat?, engine: any TextEngine) -> TextMeasurement {
+        if let known = measurements.first(where: { $0.width == width && $0.text == text }) {
+            return known.measurement
+        }
+        let measurement = engine.measure(text, in: ProposedViewSize(width: width, height: nil))
+        measurements = [(text, width, measurement)] + measurements.filter { $0.text == text }.prefix(1)
+        return measurement
     }
 
     /// When the caret last moved, from which it blinks.
@@ -228,8 +245,9 @@ internal final class TextEditorState {
     /// joins in one undo step.
     var isTyping = false
 
-    func select(_ index: Int, extending: Bool) {
+    func select(_ index: Int, extending: Bool, isAtLineStart: Bool = false) {
         head = index
+        self.isAtLineStart = isAtLineStart
         if extending {
             selection = min(anchor, index)..<max(anchor, index)
         } else {
@@ -243,80 +261,76 @@ internal final class TextEditorState {
 @MainActor
 internal struct TextInputContent {
 
-    let scalars: [Unicode.Scalar]
-
     let resolved: ResolvedText
 
     let engine: any TextEngine
 
     let isMultiline: Bool
 
-    /// The ranges of scalars on each line when wrapped to `width`.
-    func lineRanges(width: CGFloat) -> [Range<Int>] {
-        guard isMultiline else { return [0..<scalars.count] }
-        let lines = engine.layout(resolved, in: ProposedViewSize(width: max(width, 1), height: nil)).lines
-        var ranges: [Range<Int>] = []
-        var position = 0
-        for line in lines {
-            let count = line.unicodeScalars.count
-            let end = min(position + count, scalars.count)
-            ranges.append(position..<end)
-            position = end
-            // Skip the space or newline the line broke at.
-            if position < scalars.count, scalars[position] == " " || scalars[position] == "\n" {
-                position += 1
-            }
-        }
-        if ranges.isEmpty || (scalars.last == "\n" && position == scalars.count) {
-            ranges.append(scalars.count..<scalars.count)
-        }
-        return ranges
+    let state: TextEditorState
+
+    /// Where the text is when drawn in an area of a width: wrapped to it and
+    /// aligned in it in an editor, and on one line in a field.
+    func measurement(width: CGFloat) -> TextMeasurement {
+        state.measurement(of: resolved, width: isMultiline ? max(width, 1) : nil, engine: engine)
     }
 
-    /// The width of a run of scalars on one line.
-    func width(_ range: Range<Int>) -> CGFloat {
-        guard !range.isEmpty else { return 0 }
-        var text = resolved
-        let string = String(String.UnicodeScalarView(scalars[range]))
-        text.runs = [ResolvedText.Run(string: string, font: resolved.runs.first!.font, color: resolved.runs.first!.color)]
-        return engine.layout(text, in: .unspecified).size.width
-    }
-
-    var lineHeight: CGFloat {
-        var text = resolved
-        text.runs = [ResolvedText.Run(string: "X", font: resolved.runs.first!.font, color: resolved.runs.first!.color)]
-        return engine.layout(text, in: .unspecified).size.height
-    }
-
-    /// The line and x position of the caret before `index`.
-    func position(of index: Int, lines: [Range<Int>]) -> (line: Int, x: CGFloat) {
-        for (line, range) in lines.enumerated() where index <= range.upperBound {
-            if index >= range.lowerBound {
-                return (line, width(range.lowerBound..<index))
-            }
+    /// The line and position of the caret before `index`.
+    func position(of index: Int, isAtLineStart: Bool, in measurement: TextMeasurement) -> (line: Int, x: CGFloat) {
+        let lines = measurement.lines
+        guard !lines.isEmpty else { return (0, 0) }
+        var line = lines.firstIndex { index <= $0.range.upperBound } ?? lines.count - 1
+        if isAtLineStart, line + 1 < lines.count, lines[line + 1].range.lowerBound == index {
+            line += 1
+        } else if index < lines[line].range.lowerBound, line > 0 {
+            // In the spaces a line broke at: the end of that line.
+            line -= 1
         }
-        let last = lines.count - 1
-        return (last, width(lines[last]))
+        if let x = lines[line].xPosition(for: index) {
+            return (line, x)
+        }
+        // Within a character, or past the line: the last position before.
+        let before = lines[line].boundaries.filter { $0.offset < index }.max { $0.offset < $1.offset }
+        return (line, (before ?? lines[line].boundaries.first)?.x ?? 0)
+    }
+
+    /// The caret's rectangle in an area of a width. Spaces at the end of a
+    /// wrapped line can be past the area, which the caret stays in.
+    func caretRect(width: CGFloat, in measurement: TextMeasurement) -> CGRect {
+        let position = position(of: state.caret, isAtLineStart: state.isAtLineStart, in: measurement)
+        let x = isMultiline ? max(0, min(position.x, width - Self.caretWidth)) : position.x
+        let line = measurement.lines.indices.contains(position.line) ? measurement.lines[position.line].frame : .zero
+        return CGRect(x: x, y: line.minY, width: Self.caretWidth, height: line.height)
+    }
+
+    static let caretWidth: CGFloat = 1.5
+
+    /// The scalar index nearest a position on a line, and whether the caret
+    /// shows at the line's start there.
+    func index(atX x: CGFloat, line: Int, in measurement: TextMeasurement) -> (index: Int, isAtLineStart: Bool) {
+        guard measurement.lines.indices.contains(line) else { return (0, false) }
+        let line = measurement.lines[line]
+        let index = line.offset(nearestX: x) ?? line.range.lowerBound
+        return (index, index == line.range.lowerBound)
     }
 
     /// The scalar index nearest a point in the text's coordinate space.
-    func index(at point: CGPoint, lines: [Range<Int>]) -> Int {
-        let lineHeight = lineHeight
-        let line = min(max(Int(point.y / max(lineHeight, 1)), 0), lines.count - 1)
-        return index(atX: point.x, line: lines[line])
+    func index(at point: CGPoint, in measurement: TextMeasurement) -> (index: Int, isAtLineStart: Bool) {
+        index(atX: point.x, line: measurement.lineIndex(nearestY: point.y) ?? 0, in: measurement)
     }
+}
 
-    func index(atX x: CGFloat, line range: Range<Int>) -> Int {
-        var best = range.lowerBound
-        var bestDistance = CGFloat.infinity
-        for index in range.lowerBound...range.upperBound {
-            let distance = abs(width(range.lowerBound..<index) - x)
-            if distance < bestDistance {
-                best = index
-                bestDistance = distance
+extension TextMeasurement {
+
+    /// The leftmost and rightmost positions, with the spaces at lines' ends.
+    internal var horizontalExtent: (minX: CGFloat, maxX: CGFloat) {
+        var extent: (minX: CGFloat, maxX: CGFloat) = (0, 0)
+        for line in lines {
+            for boundary in line.boundaries {
+                extent = (min(extent.minX, boundary.x), max(extent.maxX, boundary.x))
             }
         }
-        return best
+        return extent
     }
 }
 
@@ -352,20 +366,25 @@ internal struct _TextInput: View, PrimitiveView {
         let environment = context.environment
         let state = Self.state(of: node)
         let string = text.wrappedValue
-        let scalars = Array(string.unicodeScalars)
-        let count = scalars.count
+        let count = string.unicodeScalars.count
         state.selection = min(state.selection.lowerBound, count)..<min(state.selection.upperBound, count)
         state.anchor = min(state.anchor, count)
         state.head = min(state.head, count)
         let displayed = isSecure ? String(repeating: "•", count: count) : string
         let style = environment.textFieldStyle
         let isEnabled = environment.isEnabled
-        let resolved = Text(verbatim: displayed).resolve(in: environment)
+        // All of the text is laid out, as it was typed, so each offset in it
+        // has a position. A line limit only limits the field's height.
+        var textEnvironment = environment
+        textEnvironment.textCase = nil
+        textEnvironment.lineLimit = nil
+        textEnvironment.minimumScaleFactor = 1
+        let resolved = Text(verbatim: displayed).resolve(in: textEnvironment)
         let content = TextInputContent(
-            scalars: Array(displayed.unicodeScalars),
             resolved: resolved,
             engine: context.graph.textEngine,
-            isMultiline: isMultiline
+            isMultiline: isMultiline,
+            state: state
         )
         let isDesktop = environment.usesDesktopLook && !isMultiline
         let insets = style != .roundedBorder
@@ -392,7 +411,7 @@ internal struct _TextInput: View, PrimitiveView {
             let color = isDesktop ? _DesktopFieldBezel.placeholderColor(in: environment) : Color.gray
             children.append(ChildView(key: "placeholder", view: placeholder.foregroundColor(color)))
         } else {
-            children.append(ChildView(key: "text", view: Text(verbatim: displayed)))
+            children.append(ChildView(key: "text", view: Text(verbatim: displayed), environment: textEnvironment))
         }
         if state.isFocused {
             children.append(ChildView(key: "caret", view: _TextOverlay(kind: .caret, content: content, state: state, insets: insets)))
@@ -405,20 +424,14 @@ internal struct _TextInput: View, PrimitiveView {
             attributes.drag = DragHandler(
                 onChanged: { [weak node] start, location, frame in
                     guard let node else { return }
-                    let lines = content.lineRanges(width: state.width)
-                    @MainActor func index(_ point: CGPoint) -> Int {
-                        content.index(
-                            at: CGPoint(
-                                x: point.x - frame.minX - insets.leading + state.scrollX,
-                                y: point.y - frame.minY - insets.top
-                            ),
-                            lines: lines
-                        )
-                    }
-                    if start == location {
-                        state.select(index(start), extending: false)
-                    }
-                    state.select(index(location), extending: true)
+                    let target = content.index(
+                        at: CGPoint(
+                            x: location.x - frame.minX - insets.leading + state.scroll.x,
+                            y: location.y - frame.minY - insets.top + state.scroll.y
+                        ),
+                        in: content.measurement(width: state.width)
+                    )
+                    state.select(target.index, extending: start != location, isAtLineStart: target.isAtLineStart)
                     node.invalidate()
                 },
                 onEnded: { _, _, _ in }
@@ -431,7 +444,8 @@ internal struct _TextInput: View, PrimitiveView {
                 state: state,
                 insets: insets,
                 isMultiline: isMultiline,
-                fillsHeight: fillsHeight
+                fillsHeight: fillsHeight,
+                lineLimit: environment.lineLimit
             ),
             children: children,
             attributes: attributes
@@ -465,9 +479,9 @@ internal struct _TextInput: View, PrimitiveView {
             weakNode?.invalidate()
         }
 
-        @MainActor func move(_ index: Int, extending: Bool) {
+        @MainActor func move(_ index: Int, extending: Bool, isAtLineStart: Bool = false) {
             let index = TextBoundaries(text.wrappedValue).clusterStart(atOrBefore: index)
-            state.select(index, extending: extending)
+            state.select(index, extending: extending, isAtLineStart: isAtLineStart)
             state.isTyping = false
             state.blinkStart = graph.time
             weakNode?.invalidate()
@@ -482,6 +496,7 @@ internal struct _TextInput: View, PrimitiveView {
             text.wrappedValue = entry.text
             state.anchor = entry.selection.lowerBound
             state.head = entry.selection.upperBound
+            state.isAtLineStart = false
             state.selection = entry.selection
             weakNode?.invalidate()
         }
@@ -492,17 +507,17 @@ internal struct _TextInput: View, PrimitiveView {
                 let extending = modifiers.contains(.shift)
                 let count = text.wrappedValue.unicodeScalars.count
                 let selection = state.selection
-                let lines = content.lineRanges(width: state.width)
+                let measurement = content.measurement(width: state.width)
+                let caret = content.position(of: state.caret, isAtLineStart: state.isAtLineStart, in: measurement)
+                let line = measurement.lines.indices.contains(caret.line) ? measurement.lines[caret.line].range : 0..<count
                 let boundaries = TextBoundaries(isSecure ? String(repeating: "x", count: count) : text.wrappedValue)
                 let byWord = modifiers.contains(.wordMovement)
                 let byLine = modifiers.contains(.lineMovement)
                 switch key {
                 case .left where byLine, .home:
-                    let line = content.position(of: state.caret, lines: lines).line
-                    move(lines[line].lowerBound, extending: extending)
+                    move(line.lowerBound, extending: extending, isAtLineStart: true)
                 case .right where byLine, .end:
-                    let line = content.position(of: state.caret, lines: lines).line
-                    move(lines[line].upperBound, extending: extending)
+                    move(line.upperBound, extending: extending)
                 case .up where byLine:
                     move(0, extending: extending)
                 case .down where byLine:
@@ -530,19 +545,19 @@ internal struct _TextInput: View, PrimitiveView {
                         move(key == .up ? 0 : count, extending: extending)
                         return true
                     }
-                    let position = content.position(of: state.caret, lines: lines)
-                    let target = position.line + (key == .up ? -1 : 1)
-                    guard lines.indices.contains(target) else {
+                    let target = caret.line + (key == .up ? -1 : 1)
+                    guard measurement.lines.indices.contains(target) else {
                         move(key == .up ? 0 : count, extending: extending)
                         return true
                     }
-                    move(content.index(atX: position.x, line: lines[target]), extending: extending)
+                    let (index, isAtLineStart) = content.index(atX: caret.x, line: target, in: measurement)
+                    move(index, extending: extending, isAtLineStart: isAtLineStart)
                 case .backspace:
                     if !selection.isEmpty {
                         replace(selection, with: "")
                     } else if state.caret > 0 {
                         let start = byWord ? boundaries.wordStart(before: state.caret)
-                            : byLine ? lines[content.position(of: state.caret, lines: lines).line].lowerBound
+                            : byLine ? line.lowerBound
                             : boundaries.clusterStart(before: state.caret)
                         replace(start..<state.caret, with: "")
                     }
@@ -562,6 +577,7 @@ internal struct _TextInput: View, PrimitiveView {
                 case .character("a") where modifiers.contains(.shortcut):
                     state.anchor = 0
                     state.head = count
+                    state.isAtLineStart = false
                     state.selection = 0..<count
                     weakNode?.invalidate()
                 case .character("c") where modifiers.contains(.shortcut):
@@ -605,7 +621,7 @@ internal struct _TextInput: View, PrimitiveView {
 }
 
 /// Lays out a text input: decoration filling the frame, and the text inset
-/// within it, scrolled to keep the caret visible on a single line.
+/// within it, scrolled to keep the caret visible.
 internal struct TextInputBehavior: NodeBehavior {
 
     let content: TextInputContent
@@ -618,15 +634,20 @@ internal struct TextInputBehavior: NodeBehavior {
 
     let fillsHeight: Bool
 
+    /// The most lines the input grows to show.
+    let lineLimit: Int?
+
     func sizeThatFits(_ proposal: ProposedViewSize, node: ViewNode) -> CGSize {
-        let lineHeight = content.lineHeight
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-            ?? max(content.width(0..<content.scalars.count) + insets.horizontal + 2, 120)
-        var height = lineHeight
-        if isMultiline {
-            let lines = content.lineRanges(width: width - insets.horizontal).count
-            height = CGFloat(max(lines, 1)) * lineHeight
+        let proposedWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        var width = proposedWidth ?? 120
+        if proposedWidth == nil {
+            // The text's own width: without wrapping, however it's aligned.
+            let extent = state.measurement(of: content.resolved, width: nil, engine: content.engine).horizontalExtent
+            width = max((extent.maxX - extent.minX).rounded(.up) + insets.horizontal + 2, width)
         }
+        let lines = content.measurement(width: width - insets.horizontal).lines
+        let shown = !isMultiline ? 1 : fillsHeight ? lines.count : min(lines.count, max(lineLimit ?? .max, 1))
+        var height = lines.prefix(shown).last?.frame.maxY ?? 0
         height += insets.vertical
         if fillsHeight, let proposed = proposal.height, proposed.isFinite {
             height = max(height, proposed)
@@ -642,18 +663,32 @@ internal struct TextInputBehavior: NodeBehavior {
             height: max(bounds.height - insets.vertical, 0)
         )
         state.width = inner.width
-        if !isMultiline {
-            // Keep the caret within the visible width.
-            let caretX = content.position(of: state.caret, lines: content.lineRanges(width: inner.width)).x
-            if caretX - state.scrollX > inner.width - 2 {
-                state.scrollX = caretX - inner.width + 2
-            } else if caretX - state.scrollX < 0 {
-                state.scrollX = caretX
-            }
-            state.scrollX = max(0, min(state.scrollX, max(content.width(0..<content.scalars.count) - inner.width + 2, 0)))
-        } else {
-            state.scrollX = 0
+        let measurement = content.measurement(width: inner.width)
+        let caret = content.caretRect(width: inner.width, in: measurement)
+        // Keep the caret within the visible area, and the area in the text.
+        func scrolled(_ scroll: CGFloat, toShow start: CGFloat, _ end: CGFloat, length: CGFloat, within limits: ClosedRange<CGFloat>) -> CGFloat {
+            let scroll = end - scroll > length + 0.01 ? end - length : min(scroll, start)
+            return max(limits.lowerBound, min(scroll, limits.upperBound))
         }
+        if isMultiline {
+            state.scroll.x = 0
+        } else {
+            // Spaces at the end of right-to-left text are left of zero.
+            let extent = measurement.horizontalExtent
+            state.scroll.x = scrolled(
+                state.scroll.x,
+                toShow: caret.minX, caret.minX + 2,
+                length: inner.width,
+                within: extent.minX...max(extent.maxX - inner.width + 2, 0)
+            )
+        }
+        let textHeight = measurement.lines.last?.frame.maxY ?? 0
+        state.scroll.y = scrolled(
+            state.scroll.y,
+            toShow: caret.minY, caret.maxY,
+            length: inner.height,
+            within: 0...max(textHeight - inner.height, 0)
+        )
         for (index, child) in node.children.enumerated() {
             guard let proxy = LayoutProxy.combining(node.layoutChildren(ofChildAt: index)) else { continue }
             switch child.key {
@@ -661,7 +696,18 @@ internal struct TextInputBehavior: NodeBehavior {
                 proxy.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
             case AnyHashable("text"), AnyHashable("placeholder"):
                 let proposal = ProposedViewSize(width: isMultiline ? inner.width : nil, height: nil)
-                proxy.place(at: CGPoint(x: inner.minX - state.scrollX, y: inner.minY), proposal: proposal)
+                // An editor's text is as wide as its widest line, so it's
+                // aligned in the area as its lines are in it.
+                let space = isMultiline ? inner.width - proxy.size(in: proposal).width : 0
+                let x: CGFloat = switch content.resolved.alignment {
+                case .leading: 0
+                case .center: space / 2
+                case .trailing: space
+                }
+                proxy.place(
+                    at: CGPoint(x: inner.minX + x - state.scroll.x, y: inner.minY - state.scroll.y),
+                    proposal: proposal
+                )
             default:
                 proxy.place(at: inner.origin, proposal: ProposedViewSize(inner.size))
             }
@@ -729,25 +775,18 @@ internal struct TextOverlayBehavior: NodeBehavior {
 
     func displayContent(node: ViewNode) -> DisplayList.Content? {
         guard isVisible else { return nil }
-        let lines = content.lineRanges(width: node.frame.width)
-        let lineHeight = content.lineHeight
+        let measurement = content.measurement(width: node.frame.width)
         var path = Path()
         switch kind {
         case .caret:
             guard state.selection.isEmpty else { return nil }
-            let position = content.position(of: state.caret, lines: lines)
-            path.addRect(CGRect(x: position.x - state.scrollX, y: CGFloat(position.line) * lineHeight, width: 1.5, height: lineHeight))
+            let caret = content.caretRect(width: node.frame.width, in: measurement)
+            path.addRect(caret.offsetBy(dx: -state.scroll.x, dy: -state.scroll.y))
         case .selection:
-            guard !state.selection.isEmpty else { return nil }
-            for (line, range) in lines.enumerated() {
-                let start = max(range.lowerBound, state.selection.lowerBound)
-                let end = min(range.upperBound, state.selection.upperBound)
-                guard start < end || (start == end && state.selection.contains(start) && range.upperBound == start && line < lines.count - 1) else {
-                    continue
-                }
-                let minX = content.width(range.lowerBound..<start) - state.scrollX
-                let maxX = content.width(range.lowerBound..<end) - state.scrollX
-                path.addRect(CGRect(x: minX, y: CGFloat(line) * lineHeight, width: max(maxX - minX, 4), height: lineHeight))
+            // Selected line breaks are wide enough to see.
+            for var rect in measurement.selectionRects(for: state.selection) {
+                rect.size.width = max(rect.width, 4)
+                path.addRect(rect.offsetBy(dx: -state.scroll.x, dy: -state.scroll.y))
             }
         }
         return path.isEmpty ? nil : .shape(ShapeContent(path: path, color: color, drawing: .fill(FillStyle())))
