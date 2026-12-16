@@ -231,7 +231,15 @@ public enum SDLHost {
 
     /// Requests from `openWindow` and `dismissWindow`, handled each time
     /// the loop wakes.
-    static var windowRequests: [WindowRequest] = []
+    static var windowRequests: [WindowRequest] = [] {
+            // Asked for from anywhere, as a tray menu's action: the loop goes
+            // around to open or close the window.
+            didSet {
+                if !windowRequests.isEmpty {
+                    HostRuntime.wake()
+                }
+            }
+    }
 
     /// The app's scenes' windows.
     private static var descriptions: [WindowDescription] = []
