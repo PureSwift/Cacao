@@ -273,7 +273,6 @@ extension ViewGraph {
 
     /// Whether a timeline updates every frame.
     var hasFrameWakeups: Bool {
-        guard let next = nextWakeup else { return false }
-        return next - time < 0.05
+        wakeups.values.contains { $0.time - time < 0.05 && $0.node.node?.isAttached == true }
     }
 }
