@@ -13,7 +13,9 @@ import CoreGraphics
 #endif
 import CacaoRender
 import Silica
-#if canImport(SilicaQuartz)
+// Tunki OS builds (TUNKIOS, which its recipe passes) draw with Cairo: their
+// Silica has the Quartz module, but no Core Graphics for its backend.
+#if canImport(SilicaQuartz) && !TUNKIOS
 import SilicaQuartz
 #elseif canImport(SilicaCairo)
 import SilicaCairo
@@ -30,7 +32,7 @@ package enum SilicaPlatform {
 
     /// The backend's name.
     package static var backendName: String {
-        #if canImport(SilicaQuartz)
+        #if canImport(SilicaQuartz) && !TUNKIOS
         return "Quartz"
         #elseif canImport(SilicaCairo)
         return "Cairo"
@@ -42,7 +44,7 @@ package enum SilicaPlatform {
     /// Makes the platform's backend Silica's default, which draws bitmaps,
     /// loads fonts by name and codes PNG.
     package static func register() {
-        #if canImport(SilicaQuartz)
+        #if canImport(SilicaQuartz) && !TUNKIOS
         QuartzBackend.register()
         #elseif canImport(SilicaCairo)
         CairoBackend.register()
