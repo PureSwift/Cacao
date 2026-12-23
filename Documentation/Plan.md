@@ -68,7 +68,7 @@ Notes:
   (SF Symbols aren't available on Linux, nor licensed for redistribution):
   about 600 names map to [Phosphor Icons](https://phosphoricons.com) (MIT),
   whose stroked regular and filled drawings `Scripts/GenerateSymbols.py`
-  turns into Swift path code (`SymbolGlyphs.swift`), with strokes as wide as
+  turns into Swift path code (`SymbolGlyphs.swift`, in `CacaoSymbols`), with strokes as wide as
   the font is heavy. Cacao draws a few names itself, and encloses or strikes
   through a symbol for `.circle`, `.square` and `.slash` names Phosphor
   doesn't draw. Being code, not resources, the symbols need nothing more
@@ -289,8 +289,9 @@ with no changes, and run in a native window on Linux and macOS.
 |---|---|---|
 | `CacaoRender` | `DisplayList` and the values it's made of: `Path`, resolved colors, text and fonts, images, gradients, canvas drawing, effects, `Transform2D`; the `TextEngine` protocol; `ExternalSurface`, where frames drawn outside the compositor (GL, web views, video) are published from any thread, as pixels or as shared GPU buffers. **No SwiftUI**, so other UI frameworks can draw through the compositor. | Foundation |
 | `CacaoTokens` | The desktop's look as values: colors, gradients, corner radii, fonts and metrics, light and dark, tinted by the accent, resolved for the settings portal's `Appearance` (see [StyleTokens.md](StyleTokens.md)). **No SwiftUI**, so Perry's AppKit reads the same values as Cacao's styles. | `CacaoRender` |
-| `Cacao` | Public SwiftUI API, evaluator, `ViewGraph`, layout, building `DisplayList`s, layer tree model, animation, scroll physics, gestures, focus, text model. **No SDL, no GPU** – builds and tests headless anywhere. Geometry types (`CGPoint`/`CGSize`/`CGRect`/`CGAffineTransform`) from Foundation. | `CacaoRender`, `CacaoTokens`, Foundation, Observation |
+| `Cacao` | Public SwiftUI API, evaluator, `ViewGraph`, layout, building `DisplayList`s, layer tree model, animation, scroll physics, gestures, focus, text model. **No SDL, no GPU** – builds and tests headless anywhere. Geometry types (`CGPoint`/`CGSize`/`CGRect`/`CGAffineTransform`) from Foundation. | `CacaoRender`, `CacaoTokens`, `CacaoSymbols`, Foundation, Observation |
 | `CacaoScrollPhysics` | Velocity tracking, deceleration, rubber band, spring‑back (ported from Perry's `PerryScrollPhysics`; pure Swift, no deps) | – |
+| `CacaoSymbols` | Drawings for system symbol names: paths in a unit square, stroked or filled, with the stroke width for a font weight, for Cacao's `Image` and any other UI framework (pure Swift, Foundation only) | – |
 | `CacaoIconTheme` | Icons by name from the installed icon themes, as the freedesktop Icon Theme Specification finds them: the theme, the themes it inherits, hicolor, then icons of no theme (pure Swift, Foundation only) | – |
 | `CacaoCompositor` | Layer tree → GPU: texture cache keyed by layer + content version, compositing pass, offscreen passes for group opacity / rounded clips / masks; layer‑content drawing through Silica; `TextEngine` over Silica fonts | `CacaoRender`, Silica (`SilicaCairo` on Linux, `SilicaQuartz` on macOS) |
 | `CacaoHost` | SDL3 window(s), main loop + vsync frame clock, wake hooks, event translation (precise trackpad deltas, touch, every mouse button, keys down and up), clipboard, IME, cursor, file dialogs, display scale; SDL3 renderer backend of the compositor. Shows whatever implements `HostScene`; **no SwiftUI**. | `CacaoRender`, `CacaoCompositor`, `SDL3Swift` |

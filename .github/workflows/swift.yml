@@ -74,7 +74,7 @@ jobs:
         run: swift build --build-tests
       - name: Test
         # The tests that need no window: views, and text in real fonts.
-        run: swift test --skip-build --filter 'CacaoTests|CacaoCompositorTests'
+        run: swift test --skip-build --filter 'CacaoTests|CacaoSymbolsTests|CacaoCompositorTests'
 
   # The CMake build, which makes the shared libraries a system image
   # (Buildroot and the like) installs.

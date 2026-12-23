@@ -4,7 +4,7 @@ Cacao includes the following work by others.
 
 ## Phosphor Icons
 
-The system symbol drawings in `Sources/Cacao/Graphics/SymbolGlyphs.swift`
+The system symbol drawings in `Sources/CacaoSymbols/SymbolGlyphs.swift`
 are generated from [Phosphor Icons](https://github.com/phosphor-icons/core)
 2.1.1 by `Scripts/GenerateSymbols.py`.
 

@@ -38,6 +38,7 @@ so scrolling and animation never repaint.
 | `CacaoHost` | SDL3 windows, the main loop and input, for whatever implements `HostScene`, drawn with `CacaoSDLRenderer`. No SwiftUI. |
 | `CacaoSDL` | SwiftUI on the host: a view graph as each window's scene. |
 | `CacaoScrollPhysics` | Velocity tracking, deceleration, rubber band and spring-back. |
+| `CacaoSymbols` | Drawings for system symbol names, as paths in a unit square, for any UI framework to draw. |
 | `CacaoIconTheme` | Icons by name, from a Linux desktop's icon themes. |
 | `SwiftUI` (Linux only) | Re-exports Cacao, so sources that `import SwiftUI` compile unchanged. |
 
@@ -157,6 +158,6 @@ SDL_VIDEO_DRIVER=offscreen swift test
 
 MIT. See [LICENSE](LICENSE).
 
-`Image(systemName:)` draws symbols from [Phosphor Icons](https://phosphoricons.com)
-(MIT), generated into Swift by `Scripts/GenerateSymbols.py` from the names
+`Image(systemName:)` draws symbols from `CacaoSymbols`, whose drawings come from
+[Phosphor Icons](https://phosphoricons.com) (MIT), generated into Swift by `Scripts/GenerateSymbols.py` from the names
 in `Scripts/SymbolNames.txt`. See [ThirdPartyLicenses.md](ThirdPartyLicenses.md).
