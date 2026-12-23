@@ -16,6 +16,8 @@ import CompilerPluginSupport
 ///   display lists. No SDL and no GPU, so it builds and tests headless anywhere.
 /// - `CacaoMacros`: the `@Entry` macro.
 /// - `CacaoScrollPhysics`: velocity, deceleration, rubber band and spring-back.
+/// - `CacaoSymbols`: drawings for system symbol names, as paths in a unit
+///   square, from Phosphor Icons.
 /// - `CacaoIconTheme`: icons by name, from a Linux desktop's icon themes.
 /// - `CacaoCompositor`: the layer tree, drawn with Silica only when content
 ///   changes and composited on the GPU every frame.
@@ -78,6 +80,10 @@ let package = Package(
             targets: ["CacaoScrollPhysics"]
         ),
         .library(
+            name: "CacaoSymbols",
+            targets: ["CacaoSymbols"]
+        ),
+        .library(
             name: "CacaoIconTheme",
             targets: ["CacaoIconTheme"]
         ),
@@ -136,7 +142,7 @@ let package = Package(
         ),
         .target(
             name: "Cacao",
-            dependencies: ["CacaoRender", "CacaoTokens", "CacaoMacros"],
+            dependencies: ["CacaoRender", "CacaoTokens", "CacaoSymbols", "CacaoMacros"],
             exclude: ["CMakeLists.txt"]
         ),
         .macro(
@@ -150,6 +156,10 @@ let package = Package(
         ),
         .target(
             name: "CacaoScrollPhysics",
+            exclude: ["CMakeLists.txt"]
+        ),
+        .target(
+            name: "CacaoSymbols",
             exclude: ["CMakeLists.txt"]
         ),
         .target(
@@ -299,6 +309,10 @@ let package = Package(
         .testTarget(
             name: "CacaoScrollPhysicsTests",
             dependencies: ["CacaoScrollPhysics"]
+        ),
+        .testTarget(
+            name: "CacaoSymbolsTests",
+            dependencies: ["CacaoSymbols"]
         ),
         .testTarget(
             name: "CacaoIconThemeTests",
