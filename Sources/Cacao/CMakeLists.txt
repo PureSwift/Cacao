@@ -10,4 +10,5 @@ cacao_add_library(Cacao ${sources})
 
 target_link_libraries(Cacao PUBLIC
   CacaoRender
-  CacaoTokens)
+  CacaoTokens
+  CacaoSymbols)
