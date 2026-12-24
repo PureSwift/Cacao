@@ -113,7 +113,12 @@ open class FileWrapper: NSObject, @unchecked Sendable {
         }
     }
 }
+#endif
 
+// Cacao's own UTType needs these where there's no system one, and in Tunki OS
+// builds (TUNKIOS, which its recipe passes), whose Darwin has no CoreTransferable
+// for a package to import.
+#if !canImport(Darwin) || TUNKIOS
 extension UTType {
 
     /// File name extensions of the types Cacao knows.
