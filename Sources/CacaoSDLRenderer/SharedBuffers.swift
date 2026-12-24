@@ -38,6 +38,18 @@ enum SharedBuffers {
     private static var bindTexture: (@convention(c) (UInt32, UInt32) -> Void)!
     private static var imageTargetTexture: (@convention(c) (UInt32, Pointer?) -> Void)!
     private static var getError: (@convention(c) () -> UInt32)!
+    private static var eglGetError: (@convention(c) () -> Int32)?
+
+    /// Says, once for each reason, why a buffer a host that can import
+    /// them was not imported: without it the frames are quietly copied.
+    private static var reported: Set<String> = []
+    private static func refuse(_ reason: String, _ buffer: ExternalSurface.Buffer) {
+        guard reported.insert(reason).inserted else { return }
+        let fourCC = String(decoding: withUnsafeBytes(of: buffer.fourCC.littleEndian) { Array($0) }, as: UTF8.self)
+        let line = "CacaoSDLRenderer: shared buffer not imported: \(reason) (\(buffer.width)x\(buffer.height) \(fourCC), "
+            + "stride \(buffer.stride), offset \(buffer.offset), modifier \(String(buffer.modifier, radix: 16)), fd \(buffer.fileDescriptor))\n"
+        FileHandle.standardError.write(Data(line.utf8))
+    }
 
     /// Binds EGL and OpenGL ES from the host's libraries, once; false where
     /// the host lacks any of the functions.
@@ -61,6 +73,7 @@ enum SharedBuffers {
         bindTexture = bind(gles, "glBindTexture")
         imageTargetTexture = bind(gles, "glEGLImageTargetTexture2DOES", extensionFunction)
         getError = bind(gles, "glGetError")
+        eglGetError = egl.flatMap { dlsym($0, "eglGetError") }.map { unsafeBitCast($0, to: (@convention(c) () -> Int32).self) }
         loaded = complete
         return complete
     }
@@ -70,7 +83,24 @@ enum SharedBuffers {
     /// left as they were. `nil` if the host or the renderer can't.
     static func importBuffer(_ buffer: ExternalSurface.Buffer, renderer: SDLRenderer) -> Imported? {
         guard buffer.fileDescriptor >= 0, load() else { return nil }
-        let display = getCurrentDisplay()
+        // The texture comes first: making it is what makes SDL's context
+        // current on this thread. SDL only does that as it runs its
+        // commands, so a host that has drawn nothing yet this frame, or
+        // whose app made a context of its own current, has none here.
+        // Static access: SDL never writes to it.
+        guard let texture = try? SDLTexture(
+            renderer: renderer, format: .rgba32, access: .static, width: Int(buffer.width), height: Int(buffer.height)
+        ) else {
+            refuse("no SDL texture", buffer)
+            return nil
+        }
+        // The texture's GL name, which only the OpenGL ES 2 renderer has.
+        let name = texture.properties.number("SDL.texture.opengles2.texture")
+        guard name != 0 else { return nil }
+        guard let display = getCurrentDisplay() else {
+            refuse("no current EGL display", buffer)
+            return nil
+        }
         // EGL_WIDTH, EGL_HEIGHT, EGL_LINUX_DRM_FOURCC_EXT, plane 0's fd,
         // offset and pitch, and its modifier when it has one.
         var attributes: [Int32] = [
@@ -85,18 +115,8 @@ enum SharedBuffers {
         }
         attributes.append(0x3038) // EGL_NONE
         // EGL_LINUX_DMA_BUF_EXT, with no context and no client buffer.
-        guard let image = createImage(display, nil, 0x3270, nil, attributes) else { return nil }
-        // Static access: SDL never writes to it.
-        guard let texture = try? SDLTexture(
-            renderer: renderer, format: .rgba32, access: .static, width: Int(buffer.width), height: Int(buffer.height)
-        ) else {
-            _ = destroyImage(display, image)
-            return nil
-        }
-        // The texture's GL name, which only the OpenGL ES 2 renderer has.
-        let name = texture.properties.number("SDL.texture.opengles2.texture")
-        guard name != 0 else {
-            _ = destroyImage(display, image)
+        guard let image = createImage(display, nil, 0x3270, nil, attributes) else {
+            refuse("eglCreateImageKHR failed, EGL error 0x\(String(eglGetError?() ?? 0, radix: 16))", buffer)
             return nil
         }
         var previous: Int32 = 0
@@ -107,6 +127,7 @@ enum SharedBuffers {
         let error = getError()
         bindTexture(0x0DE1, UInt32(previous))
         guard error == 0 else {
+            refuse("glEGLImageTargetTexture2DOES failed, GL error 0x\(String(error, radix: 16))", buffer)
             _ = destroyImage(display, image)
             return nil
         }
