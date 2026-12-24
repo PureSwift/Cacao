@@ -150,7 +150,12 @@ open class NSItemProvider: NSObject, @unchecked Sendable {
         }
     }
 }
+#endif
 
+// Cacao's own UTType needs its conformances where there's no system one, and
+// in Tunki OS builds (TUNKIOS, which its recipe passes), whose Darwin has no
+// CoreTransferable for a package to import.
+#if !canImport(Darwin) || TUNKIOS
 extension UTType {
 
     /// The types that each type conforms to directly.
