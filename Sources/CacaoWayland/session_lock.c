@@ -85,14 +85,15 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
         // isn't listened to.
         struct cacao_lock_output *output = calloc(1, sizeof(*output));
         output->name = name;
-        output->output = wl_registry_bind(registry, name, &wl_output_interface, 1);
+        output->output = wl_registry_bind(registry, name, &wl_output_interface, version < 3 ? version : 3);
         wl_list_insert(session->outputs.prev, &output->link);
     }
 }
 
 static void output_free(struct cacao_lock_output *output) {
     wl_list_remove(&output->link);
-    wl_output_destroy(output->output);
+    if (wl_output_get_version(output->output) >= WL_OUTPUT_RELEASE_SINCE_VERSION) wl_output_release(output->output);
+    else wl_output_destroy(output->output);
     free(output);
 }
 
