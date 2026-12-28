@@ -141,11 +141,22 @@ final class StatusItemHost {
         #endif
     }
 
+    /// What the tray's icon is drawn in. Only macOS recolors it to match the
+    /// bar. GNOME's top bar is dark in light mode too.
+    private static var iconColor: Color {
+        #if os(Linux)
+        let desktop = ProcessInfo.processInfo.environment["XDG_CURRENT_DESKTOP"] ?? ""
+        return desktop.contains("GNOME") || HostRuntime.systemAppearance == .dark ? .white : .black
+        #else
+        return .black
+        #endif
+    }
+
     /// The extra's symbol, or else its title, drawn for the tray.
     private static func iconSurface(_ description: StatusItemDescription, textEngine: SilicaTextEngine) -> SDLSurface? {
         let view: AnyView = description.systemImage.map { name in
-            AnyView(Image(systemName: name).font(.system(size: 16)).foregroundStyle(Color.black))
-        } ?? AnyView(Text(description.title).font(.system(size: 13)).foregroundStyle(Color.black).fixedSize())
+            AnyView(Image(systemName: name).font(.system(size: 16)).foregroundStyle(iconColor))
+        } ?? AnyView(Text(description.title).font(.system(size: 13)).foregroundStyle(iconColor).fixedSize())
         let graph = ViewGraph(rootView: view, textEngine: textEngine)
         graph.layout(in: CGSize(width: 200, height: 22))
         guard let item = graph.displayList().items.first(where: { if case .content = $0.value { true } else { false } }),
