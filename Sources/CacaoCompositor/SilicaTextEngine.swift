@@ -401,7 +401,9 @@ package final class SilicaTextEngine: TextEngine, TextMeasurementService {
             case .center: (size.width - line.width) / 2
             case .trailing: size.width - line.width
             }
-            let baseline = CGFloat(lineIndex) * shaped.pitch + shaped.ascent
+            // On a whole point: between pixels, Cairo cuts the last row of small
+            // glyphs off.
+            let baseline = (CGFloat(lineIndex) * shaped.pitch + shaped.ascent).rounded()
             var position = x
             let pieces = line.pieces ?? line.range.map(Piece.glyph)
             func runOf(_ piece: Piece) -> Int {
