@@ -56,7 +56,7 @@ public struct Text: Equatable, Sendable {
         bundle: Bundle? = nil,
         comment: StaticString? = nil
     ) {
-        let bundle = bundle ?? .main
+        let bundle = bundle ?? .mainLocalization
         let string = bundle.localizedString(forKey: key.key, value: key.key, table: tableName)
         self.init(verbatim: key.hasFormatArguments ? key.key : string)
     }
@@ -297,6 +297,29 @@ public struct LocalizedStringKey: Equatable, Sendable, ExpressibleByStringInterp
             output += text.runs.map(\.string).joined()
         }
     }
+}
+
+extension Bundle {
+
+    /// Where the app's strings are looked up. Foundation on Linux doesn't
+    /// read the user's language from the environment, and the main bundle
+    /// always answers in English: there it's the main bundle's localization
+    /// for that language.
+    internal static let mainLocalization: Bundle = {
+        #if os(Linux)
+        let environment = ProcessInfo.processInfo.environment
+        guard let setting = ["LC_ALL", "LC_MESSAGES", "LANG"].compactMap({ environment[$0] }).first(where: { !$0.isEmpty }) else {
+            return .main
+        }
+        // Such as `es_CL.UTF-8`.
+        let language = setting.prefix { $0 != "." && $0 != "@" }.replacingOccurrences(of: "_", with: "-")
+        return [language, String(language.prefix { $0 != "-" })].lazy
+            .compactMap { main.path(forResource: $0, ofType: "lproj") }.first
+            .flatMap { Bundle(path: $0) } ?? .main
+        #else
+        return .main
+        #endif
+    }()
 }
 
 /// A view shown as a placeholder for redaction: laid out as itself, drawn
